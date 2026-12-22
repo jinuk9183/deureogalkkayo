@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f4f2ec;
+  --color-surface: #ffffff;
+  --color-line: #d9d5ca;
+  --color-line-strong: #b8b3a6;
+  --color-ink: #1a1a18;
+  --color-ink-muted: #63615a;
+  --color-fit-ok: #1b5e3c;
+  --color-fit-tight: #a35b0e;
+  --color-fit-no: #a62e22;
+  --font-sans: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    letter-spacing: -0.02em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    margin: 0;
+    min-height: 100vh;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    background-image:
+      linear-gradient(to right, rgba(26, 26, 24, 0.032) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(26, 26, 24, 0.032) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+
+  :focus-visible {
+    outline: 1.5px solid #1a1a18;
+    outline-offset: -1px;
+  }
+
+  input:focus-visible,
+  select:focus-visible {
+    outline: none;
+  }
+}
+
+.drafting-grid {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, rgba(26, 26, 24, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(26, 26, 24, 0.045) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
