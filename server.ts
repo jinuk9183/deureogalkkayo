@@ -24,12 +24,36 @@ function toQueryRecord(req: Request): ProxyRequest['query'] {
   return record;
 }
 
+function getCliArg(flag: string): string | undefined {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === flag && i + 1 < args.length) return args[i + 1];
+    if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);
+  }
+  return undefined;
+}
+
 async function startServer(): Promise<void> {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  const port = Number(process.env.PORT) || 3000;
+  app.use((_req: Request, res: Response, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  const portArg = Number(getCliArg('--port'));
+  const portEnv = Number(process.env.PORT);
+  const port =
+    Number.isInteger(portArg) && portArg > 0 && portArg < 65536
+      ? portArg
+      : Number.isInteger(portEnv) && portEnv > 0 && portEnv < 65536
+        ? portEnv
+        : 3000;
+  const host = getCliArg('--host') || process.env.HOST || '0.0.0.0';
   const isProd = process.env.NODE_ENV === 'production';
 
   app.get('/api/categories', async (req: Request, res: Response) => {
@@ -59,15 +83,33 @@ async function startServer(): Promise<void> {
   });
 
   if (!isProd) {
+    app.use((req: Request, res: Response, next) => {
+      const p = req.path;
+      if (
+        p === '/server.ts' ||
+        p.startsWith('/.env') ||
+        p.startsWith('/.git') ||
+        p === '/bun.lock' ||
+        p === '/vercel.json'
+      ) {
+        res.status(404).end();
+        return;
+      }
+      next();
+    });
     const { createServer: createViteServer } = await import('vite');
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ...(hmrDisabled ? { hmr: false, watch: null } : {}),
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir, { index: false }));
+    app.use(express.static(distDir, { index: false, dotfiles: 'deny' }));
     app.get('*', (_req: Request, res: Response) => {
       const indexPath = path.join(distDir, 'index.html');
       if (fs.existsSync(indexPath)) {
@@ -78,8 +120,12 @@ async function startServer(): Promise<void> {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  const server = app.listen(port, host, () => {
     console.log(`Server listening on http://localhost:${port}`);
+  });
+  server.on('error', (err) => {
+    console.error(`Failed to bind ${host}:${port}:`, err);
+    process.exit(1);
   });
 }
 

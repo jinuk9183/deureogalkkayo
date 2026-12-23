@@ -18,6 +18,7 @@ export interface Opening2D {
 export interface SpacePreset {
   id: string;
   mode: SpaceMode;
+  segment?: string;
   group: string;
   name: string;
   subtitle: string;

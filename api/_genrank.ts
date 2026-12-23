@@ -48,6 +48,7 @@ export function validatePathSegment(value: string, maxLength = 120): boolean {
 
 function sendError(res: ProxyResponse, payload: ProxyErrorPayload): void {
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.status(payload.status).json(payload);
 }
 
@@ -74,8 +75,8 @@ export async function proxyGenRankRequest(
       ok: false,
       code: 'missing_api_key',
       status: 503,
-      message: 'GenRank API 키가 아직 설정되지 않았습니다.',
-      hint: '서버 환경 변수 GENRANK_API_KEY를 설정하면 실시간 한국어 AI 추천 순위를 불러옵니다. 설정 전에도 아래 치수 판정 계산기는 바로 사용할 수 있습니다.',
+      message: '현재 실시간 순위 API가 연결되어 있지 않습니다.',
+      hint: '잠시 후 다시 시도하거나, 아래 치수 직접 입력 판정기를 바로 사용할 수 있습니다.',
     });
     return;
   }
@@ -110,6 +111,7 @@ export async function proxyGenRankRequest(
       },
       signal: controller.signal,
       redirect: 'error',
+      referrerPolicy: 'no-referrer',
     });
 
     if (!upstreamRes.ok) {
@@ -119,7 +121,7 @@ export async function proxyGenRankRequest(
           code: 'unauthorized',
           status: upstreamRes.status,
           message: 'GenRank API 인증에 실패했습니다.',
-          hint: 'GENRANK_API_KEY 값이 유효한지, 한국어 v2 API 접근 권한이 있는지 확인해 주세요.',
+          hint: '서버 환경 설정 및 한국어 v2 API 접근 권한을 확인해 주세요.',
         });
         return;
       }
@@ -167,6 +169,7 @@ export async function proxyGenRankRequest(
 
     const data: unknown = await upstreamRes.json();
     res.setHeader('Cache-Control', CACHE_HEADER);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.status(200).json({
       ok: true,

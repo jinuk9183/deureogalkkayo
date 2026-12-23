@@ -9,10 +9,46 @@ import type {
   EvaluatedRow,
   GenRankEntityDetail,
   GenRankQuestion,
+  OrientationCheck,
   SpacePreset,
 } from '../types/fit.ts';
 import { FitBlueprintSvg } from './FitBlueprintSvg.tsx';
+import {
+  IsometricFitSvg,
+  resolvePoseOrientation,
+  type PoseMode,
+} from './IsometricFitSvg.tsx';
 import { VerdictTag } from './VerdictTag.tsx';
+
+const GAUGE_SCALE_MAX = 130; // Bar track represents 0–130% so overflow visually extends past the 100% line
+const GAUGE_TICK_100_PCT = (100 / GAUGE_SCALE_MAX) * 100;
+
+function computeWorstUtilizationPct(
+  best: OrientationCheck,
+  space: SpacePreset,
+  clearanceCm: number,
+): number {
+  const axes: Array<[number, number]> = [
+    [best.mapped.width, space.interior.width - clearanceCm],
+    [best.mapped.depth, space.interior.depth - clearanceCm],
+    [best.mapped.height, space.interior.height - clearanceCm],
+    [best.mapped.width, space.opening.width - clearanceCm],
+    [best.mapped.height, space.opening.height - clearanceCm],
+  ];
+  if (space.secondaryOpening) {
+    axes.push(
+      [best.mapped.width, space.secondaryOpening.width - clearanceCm],
+      [best.mapped.height, space.secondaryOpening.height - clearanceCm],
+    );
+  }
+  let maxPct = 0;
+  for (const [prod, avail] of axes) {
+    if (avail <= 0) return GAUGE_SCALE_MAX;
+    const pct = (prod / avail) * 100;
+    if (pct > maxPct) maxPct = pct;
+  }
+  return Math.round(maxPct);
+}
 
 interface ResultRowAccordionProps {
   displayIndex: number;
@@ -48,6 +84,8 @@ export function ResultRowAccordion({
   const [editH, setEditH] = useState(row.dimensions ? String(row.dimensions.height) : '');
   const [editUpright, setEditUpright] = useState(row.defaultUprightOnly);
   const [formError, setFormError] = useState('');
+  const [poseMode, setPoseMode] = useState<PoseMode>('best');
+  const [rotated90, setRotated90] = useState(false);
 
   const [entityDetail, setEntityDetail] = useState<GenRankEntityDetail | null>(null);
   const [entityError, setEntityError] = useState<ApiErrorInfo | null>(null);
@@ -60,6 +98,8 @@ export function ResultRowAccordion({
     setEditH(row.dimensions ? String(row.dimensions.height) : '');
     setEditUpright(row.defaultUprightOnly);
     setFormError('');
+    setPoseMode('best');
+    setRotated90(false);
   }, [row.rowKey, row.modelName, row.dimensions, row.defaultUprightOnly]);
 
   useEffect(() => {
@@ -113,6 +153,19 @@ export function ResultRowAccordion({
         : row.fit.verdict === 'no'
           ? 'text-[#A62E22]'
           : 'text-[#63615A]';
+  const gaugeFillColor =
+    row.fit.verdict === 'ok'
+      ? 'bg-[#1B5E3C]'
+      : row.fit.verdict === 'tight'
+        ? 'bg-[#A35B0E]'
+        : 'bg-[#A62E22]';
+  const utilizationPct = row.fit.best
+    ? computeWorstUtilizationPct(row.fit.best, space, clearanceCm)
+    : null;
+  const gaugeBarWidthPct =
+    utilizationPct !== null
+      ? Math.min(100, Math.max(2, (utilizationPct / GAUGE_SCALE_MAX) * 100))
+      : 0;
 
   const summarySentence = describeFitResult(row.fit);
 
@@ -164,6 +217,27 @@ export function ResultRowAccordion({
             <p className="text-[12px] text-[#63615A] leading-snug pt-0.5">
               {summarySentence}
             </p>
+
+            {/* Mini horizontal space gauge bar with 100% reference line */}
+            {utilizationPct !== null && (
+              <div className="pt-1.5 flex items-center gap-2.5 max-w-[260px]" aria-label={`최소 여유 축 점유율 ${utilizationPct}%`}>
+                <div className="relative flex-1 h-[5px] bg-[#EAE7DF] border border-[#D9D5CA]">
+                  <div
+                    className={`absolute inset-y-0 left-0 ${gaugeFillColor} transition-[width] duration-200`}
+                    style={{ width: `${gaugeBarWidthPct.toFixed(1)}%` }}
+                  />
+                  {/* 100% limit reference tick */}
+                  <span
+                    className="absolute -top-[2px] -bottom-[2px] w-px bg-[#1A1A18]"
+                    style={{ left: `${GAUGE_TICK_100_PCT.toFixed(2)}%` }}
+                    aria-hidden="true"
+                  />
+                </div>
+                <span className={`font-mono tabular-nums text-[10px] leading-none whitespace-nowrap ${utilizationPct > 100 ? 'text-[#A62E22] font-semibold' : 'text-[#63615A]'}`}>
+                  {utilizationPct}%
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -226,19 +300,34 @@ export function ResultRowAccordion({
             </button>
           </div>
 
-          {/* 1px True-Scale SVG Blueprint */}
-          {row.fit.best ? (
-            <FitBlueprintSvg
-              space={space}
-              orientation={row.fit.best}
-              clearanceCm={clearanceCm}
-              productLabel={row.modelName !== '치수 미등록' ? row.modelName : row.brand}
-            />
-          ) : (
-            <div className="border border-dashed border-[#D9D5CA] bg-[#F4F2EC] p-5 text-center text-[13px] text-[#63615A]">
-              아래 입력란에 구매할 모델의 가로 · 깊이 · 높이(cm)를 넣으면 실제 비율 도면과 6방향 회전표가 펼쳐집니다.
-            </div>
-          )}
+          {/* Isometric 3D Viewer + 1px True-Scale 2D SVG Blueprints */}
+          {(() => {
+            const activeOrientation = resolvePoseOrientation(row.fit, poseMode, rotated90);
+            return activeOrientation ? (
+              <div className="space-y-3">
+                <IsometricFitSvg
+                  space={space}
+                  evaluation={row.fit}
+                  clearanceCm={clearanceCm}
+                  productLabel={row.modelName !== '치수 미등록' ? row.modelName : row.brand}
+                  poseMode={poseMode}
+                  rotated90={rotated90}
+                  onPoseModeChange={setPoseMode}
+                  onRotated90Change={setRotated90}
+                />
+                <FitBlueprintSvg
+                  space={space}
+                  orientation={activeOrientation}
+                  clearanceCm={clearanceCm}
+                  productLabel={row.modelName !== '치수 미등록' ? row.modelName : row.brand}
+                />
+              </div>
+            ) : (
+              <div className="border border-dashed border-[#D9D5CA] bg-[#F4F2EC] p-5 text-center text-[13px] text-[#63615A]">
+                아래 입력란에 구매할 모델의 가로 · 깊이 · 높이(cm)를 넣으면 실제 비율 도면과 6방향 회전표가 펼쳐집니다.
+              </div>
+            );
+          })()}
 
           {/* 6-Orientation Specification Table */}
           {row.fit.orientations.length > 0 && (

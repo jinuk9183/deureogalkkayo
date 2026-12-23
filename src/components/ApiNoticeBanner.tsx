@@ -17,8 +17,6 @@ export function ApiNoticeBanner({
   onJumpToDirectMeasure,
   showingReference,
 }: ApiNoticeBannerProps) {
-  const isMissingKey = error.code === 'missing_api_key';
-
   return (
     <div className="border border-[#D9D5CA] bg-[#FFFFFF] p-4 sm:p-5">
       <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
@@ -28,11 +26,6 @@ export function ApiNoticeBanner({
           </div>
           <h3 className="text-[15px] font-bold text-[#1A1A18]">{error.message}</h3>
           <p className="text-[13px] text-[#63615A] leading-relaxed">{error.hint}</p>
-          {isMissingKey && (
-            <p className="text-[12px] text-[#63615A] font-mono pt-0.5 break-all">
-              .env 또는 배포 환경 변수에 GENRANK_API_KEY=&lt;키&gt; 설정 후 다시 조회하세요.
-            </p>
-          )}
           <p className="text-[12px] text-[#63615A]">
             오류 시 임의의 가짜 순위를 실제 GenRank 데이터처럼 표시하지 않습니다.
           </p>

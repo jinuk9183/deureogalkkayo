@@ -15,6 +15,13 @@
 }
 
 @layer base {
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
   html {
     background-color: var(--color-paper);
     color: var(--color-ink);

@@ -2,6 +2,11 @@ import { useMemo, useState } from 'react';
 import { describeFitResult, evaluateFit, formatCm } from '../lib/fitEngine.ts';
 import type { SpacePreset } from '../types/fit.ts';
 import { FitBlueprintSvg } from './FitBlueprintSvg.tsx';
+import {
+  IsometricFitSvg,
+  resolvePoseOrientation,
+  type PoseMode,
+} from './IsometricFitSvg.tsx';
 import { VerdictTag } from './VerdictTag.tsx';
 
 interface QuickMeasureBoxProps {
@@ -16,6 +21,8 @@ export function QuickMeasureBox({ space, clearanceCm, uprightOverride }: QuickMe
   const [depth, setDepth] = useState('36');
   const [height, setHeight] = useState('90');
   const [uprightLocal, setUprightLocal] = useState(false);
+  const [poseMode, setPoseMode] = useState<PoseMode>('best');
+  const [rotated90, setRotated90] = useState(false);
 
   const dims = useMemo(() => {
     const w = Number(width);
@@ -33,28 +40,34 @@ export function QuickMeasureBox({ space, clearanceCm, uprightOverride }: QuickMe
     [dims, space, clearanceCm, uprightOnly],
   );
 
+  const activeOrientation = useMemo(
+    () => resolvePoseOrientation(evaluation, poseMode, rotated90),
+    [evaluation, poseMode, rotated90],
+  );
+  const displayVerdict = activeOrientation ? activeOrientation.verdict : evaluation.verdict;
+
   const marginColor =
-    evaluation.verdict === 'ok'
+    displayVerdict === 'ok'
       ? 'text-[#1B5E3C]'
-      : evaluation.verdict === 'tight'
+      : displayVerdict === 'tight'
         ? 'text-[#A35B0E]'
         : 'text-[#A62E22]';
 
   return (
-    <section id="direct-measure" className="border-t border-[#1A1A18] pt-6 space-y-4 scroll-mt-16">
+    <section id="direct-measure" className="space-y-4 scroll-mt-16">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
           <h2 className="text-[16px] font-bold text-[#1A1A18]">03. 임의 치수 직접 재기</h2>
           <p className="text-[13px] text-[#63615A] mt-0.5">
-            목록에 없는 제품이나 상자의 가로 · 깊이 · 높이(cm)를 넣어 {space.name} 기준 도면을 확인합니다.
+            <strong className="font-medium text-[#1A1A18]">{space.name} 기준</strong> · 가로 · 깊이 · 높이(cm)를 넣어 입체 도면과 통과 여부를 바로 확인합니다.
           </p>
         </div>
-        {evaluation.best && (
+        {activeOrientation && (
           <div className="flex items-center gap-3 shrink-0">
             <span className={`font-mono tabular-nums text-[14px] font-semibold whitespace-nowrap ${marginColor}`}>
-              {formatCm(evaluation.best.minMargin, true)}
+              {formatCm(activeOrientation.minMargin, true)}
             </span>
-            <VerdictTag verdict={evaluation.verdict} />
+            <VerdictTag verdict={displayVerdict} />
           </div>
         )}
       </div>
@@ -96,18 +109,29 @@ export function QuickMeasureBox({ space, clearanceCm, uprightOverride }: QuickMe
         </label>
       </div>
 
-      {evaluation.best ? (
+      {activeOrientation ? (
         <div className="space-y-3">
           <p className="text-[13px] text-[#1A1A18] leading-relaxed">
             {describeFitResult(evaluation)}{' '}
             <span className="text-[#63615A] text-[12px]">
-              (배치 방향: {evaluation.best.label})
+              (현재 보기: {activeOrientation.label})
             </span>
           </p>
 
+          <IsometricFitSvg
+            space={space}
+            evaluation={evaluation}
+            clearanceCm={clearanceCm}
+            productLabel={label.trim() || '직접 측정 품목'}
+            poseMode={poseMode}
+            rotated90={rotated90}
+            onPoseModeChange={setPoseMode}
+            onRotated90Change={setRotated90}
+          />
+
           <FitBlueprintSvg
             space={space}
-            orientation={evaluation.best}
+            orientation={activeOrientation}
             clearanceCm={clearanceCm}
             productLabel={label.trim() || '직접 측정 품목'}
           />
