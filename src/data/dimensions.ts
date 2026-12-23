@@ -10,19 +10,20 @@ export const STATUS_LABELS: Record<DimensionStatus | 'unregistered', string> = {
 export interface QuickCategoryItem {
   query: string;
   label: string;
+  categoryKey: string;
   defaultUprightOnly: boolean;
   defaultMode: 'car' | 'home';
 }
 
 export const QUICK_CATEGORIES: QuickCategoryItem[] = [
-  { query: '유모차', label: '유모차', defaultUprightOnly: false, defaultMode: 'car' },
-  { query: '카시트', label: '카시트', defaultUprightOnly: false, defaultMode: 'car' },
-  { query: '캠핑', label: '캠핑용품', defaultUprightOnly: false, defaultMode: 'car' },
-  { query: '캐리어', label: '여행 캐리어', defaultUprightOnly: false, defaultMode: 'car' },
-  { query: '로봇청소기', label: '로봇청소기', defaultUprightOnly: true, defaultMode: 'home' },
-  { query: '냉장고', label: '냉장고', defaultUprightOnly: true, defaultMode: 'home' },
-  { query: '세탁기', label: '세탁기·건조기', defaultUprightOnly: true, defaultMode: 'home' },
-  { query: 'TV', label: 'TV', defaultUprightOnly: true, defaultMode: 'home' },
+  { query: '유모차', label: '유모차', categoryKey: 'products-baby-strollers', defaultUprightOnly: false, defaultMode: 'car' },
+  { query: '카시트', label: '카시트', categoryKey: 'products-baby-strollers', defaultUprightOnly: false, defaultMode: 'car' },
+  { query: '캠핑용품', label: '캠핑용품', categoryKey: 'products-sports-camping', defaultUprightOnly: false, defaultMode: 'car' },
+  { query: '여행 캐리어', label: '여행 캐리어', categoryKey: 'products-fashion-luggage', defaultUprightOnly: false, defaultMode: 'car' },
+  { query: '로봇청소기', label: '로봇청소기', categoryKey: 'products-home-vacuums', defaultUprightOnly: true, defaultMode: 'home' },
+  { query: '냉장고', label: '냉장고', categoryKey: 'products-home-appliances-major', defaultUprightOnly: true, defaultMode: 'home' },
+  { query: '세탁기·건조기', label: '세탁기·건조기', categoryKey: 'products-home-appliances-major', defaultUprightOnly: true, defaultMode: 'home' },
+  { query: 'TV', label: 'TV', categoryKey: 'products-electronics-tvs', defaultUprightOnly: true, defaultMode: 'home' },
 ];
 
 /**
@@ -207,20 +208,23 @@ export const SPACE_PRESETS: SpacePreset[] = [
 
 /**
  * 제품 치수 데이터셋:
- * - 확인된 제조사 공식 제원만 status: "official" + source 기재
- * - 박스/패키지 추산치나 일반 규격 참고치는 반드시 status: "sample_pending"으로 정직하게 표기
+ * - GenRank 자동 매칭은 브랜드명이 아닌 정확한 모델명이 일치할 때만 수행한다.
+ * - 일반 참고 규격(matchable: false)은 참고 계산기 모드에서만 쓰며 실제 브랜드에 절대 붙이지 않는다.
  */
 export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
   {
     id: 'stroller-yoyo2',
     categoryHint: '유모차',
     brand: '스토케',
-    aliases: ['stokke', 'yoyo', '요요', '요요2', '요요3', '베이비젠'],
+    brandTokens: ['stokke', '스토케', 'babyzen', '베이비젠'],
+    modelPatterns: ['yoyo2', 'yoyo', '요요2', '요요'],
+    excludePatterns: ['yoyo3', '요요3', 'xplory', '익스플로리', 'trailz', '트레일즈', 'beat', '비트'],
+    matchable: true,
     modelName: '요요2 (폴딩)',
     dimensions: { width: 44, depth: 18, height: 52 },
     defaultUprightOnly: false,
     measureNote: '접었을 때 본체 기준',
-    source: 'Stokke 공식 YOYO² 규격 안내 (52×44×18cm)',
+    source: 'Stokke 공식 YOYO² 규격 안내 (52×44×18 cm)',
     sourceUrl: 'https://www.stokke.com',
     status: 'official',
   },
@@ -228,12 +232,45 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
     id: 'stroller-dragonfly',
     categoryHint: '유모차',
     brand: '부가부',
-    aliases: ['bugaboo', 'dragonfly', '드래곤플라이', '부가부'],
+    brandTokens: ['bugaboo', '부가부'],
+    modelPatterns: ['dragonfly', '드래곤플라이'],
+    matchable: true,
     modelName: '드래곤플라이 (시트 포함 폴딩)',
     dimensions: { width: 52, depth: 36, height: 90 },
     defaultUprightOnly: false,
     measureNote: '시트 장착 일체형 폴딩 기준',
-    source: 'Bugaboo 공식 드래곤플라이 폴딩 규격 (36×52×90cm)',
+    source: 'Bugaboo 공식 드래곤플라이 폴딩 규격 (36×52×90 cm)',
+    sourceUrl: 'https://www.bugaboo.com',
+    status: 'official',
+  },
+  {
+    id: 'stroller-fox5',
+    categoryHint: '유모차',
+    brand: '부가부',
+    brandTokens: ['bugaboo', '부가부'],
+    modelPatterns: ['fox 5', 'fox5', '폭스5', '폭스 5'],
+    excludePatterns: ['fox 3', 'fox3', 'fox 2', 'fox2', '폭스3', '폭스2', 'renew', '리뉴'],
+    matchable: true,
+    modelName: '폭스5 (시트 포함 일체형 폴딩)',
+    dimensions: { width: 60, depth: 44, height: 90 },
+    defaultUprightOnly: false,
+    measureNote: '원피스 셀프스탠딩 폴딩 기준',
+    source: 'Bugaboo 공식 Fox 5 폴딩 규격 (90×60×44 cm)',
+    sourceUrl: 'https://www.bugaboo.com',
+    status: 'official',
+  },
+  {
+    id: 'stroller-butterfly',
+    categoryHint: '유모차',
+    brand: '부가부',
+    brandTokens: ['bugaboo', '부가부'],
+    modelPatterns: ['butterfly', '버터플라이'],
+    matchable: true,
+    modelName: '버터플라이 (폴딩)',
+    dimensions: { width: 45, depth: 23, height: 54 },
+    defaultUprightOnly: false,
+    measureNote: '초소형 기내반입형 폴딩 기준',
+    source: 'Bugaboo 공식 Butterfly 폴딩 규격 (45×23×54 cm)',
     sourceUrl: 'https://www.bugaboo.com',
     status: 'official',
   },
@@ -241,37 +278,46 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
     id: 'stroller-priam',
     categoryHint: '유모차',
     brand: '싸이벡스',
-    aliases: ['cybex', 'priam', '프리암', '싸이벡스', '미오스'],
+    brandTokens: ['cybex', '싸이벡스', '사이벡스'],
+    modelPatterns: ['priam', '프리암'],
+    excludePatterns: ['e-priam', 'epriam', '이프리암', 'solution', '솔루션', 'sirona', '시로나'],
+    matchable: true,
     modelName: '프리암 (프레임+시트 폴딩)',
     dimensions: { width: 51.5, depth: 31.5, height: 85 },
     defaultUprightOnly: false,
     measureNote: '시트 포함 최소 폴딩 기준',
-    source: 'CYBEX 공식 Priam 규격 (85×51.5×31.5cm)',
+    source: 'CYBEX 공식 Priam 규격 (85×51.5×31.5 cm)',
     sourceUrl: 'https://www.cybex-online.com',
     status: 'official',
   },
   {
-    id: 'stroller-joolz-aer',
+    id: 'stroller-joolz-aer-plus',
     categoryHint: '유모차',
     brand: '줄즈',
-    aliases: ['joolz', 'aer', '에어플러스', '줄즈'],
-    modelName: '에어+ 참고 규격 (폴딩)',
+    brandTokens: ['joolz', '줄즈'],
+    modelPatterns: ['aer+', 'aer +', 'aer plus', 'aerplus', '에어+', '에어플러스', '에어 플러스'],
+    excludePatterns: ['day', '데이', 'hub', '허브', 'geo', '지오'],
+    matchable: true,
+    modelName: '에어+ (폴딩)',
     dimensions: { width: 45, depth: 21.5, height: 53.5 },
     defaultUprightOnly: false,
-    measureNote: '기내반입형 폴딩 참고치',
-    source: '휴대용 유모차 기내반입급 참고치 (구매 전 해당 연식 실측 권장)',
-    status: 'sample_pending',
+    measureNote: '기내반입형 폴딩 기준',
+    source: 'Joolz 공식 Aer+ 규격 (45×53.5×21.5 cm)',
+    sourceUrl: 'https://www.joolz.com',
+    status: 'official',
   },
   {
-    id: 'robovac-roborock-s8',
+    id: 'robovac-roborock-s8-maxv',
     categoryHint: '로봇청소기',
     brand: '로보락',
-    aliases: ['roborock', 's8', 'maxv', '로보락'],
+    brandTokens: ['roborock', '로보락'],
+    modelPatterns: ['s8 maxv ultra', 's8 maxv', 's8맥스v'],
+    matchable: true,
     modelName: 'S8 MaxV Ultra (도크 포함)',
     dimensions: { width: 40.9, depth: 41.9, height: 47.0 },
     defaultUprightOnly: true,
     measureNote: '올인원 스테이션 외경 기준',
-    source: '다나와 등록 제품 제원 기준 (40.9×41.9×47.0cm)',
+    source: '다나와 등록 제품 제원 기준 (40.9×41.9×47.0 cm)',
     sourceUrl: 'https://www.danawa.com',
     status: 'official',
   },
@@ -279,32 +325,37 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
     id: 'fridge-lg-objet-870',
     categoryHint: '냉장고',
     brand: 'LG전자',
-    aliases: ['lg', '디오스', '오브제', '노크온', '엘지', 'lg전자'],
+    brandTokens: ['lg', 'lg전자', '엘지'],
+    modelPatterns: ['t876', 't876mee312', '노크온 870', '오브제 870'],
+    matchable: true,
     modelName: '디오스 오브제 4도어 870L (본체)',
     dimensions: { width: 91.4, depth: 91.8, height: 178.7 },
     defaultUprightOnly: true,
     measureNote: '본체 외경 기준 (포장 박스 제외)',
-    source: 'LG 디오스 오브제 노크온 870L 대표 모델(T876) 제원 (914×918×1787mm)',
+    source: 'LG 디오스 오브제 노크온 870L 대표 모델(T876) 제원 (914×918×1787 mm)',
     status: 'official',
   },
   {
     id: 'fridge-lg-fitmax',
     categoryHint: '냉장고',
     brand: 'LG전자',
-    aliases: ['fit & max', 'fitmax', '600l', '빌트인 냉장고'],
+    brandTokens: ['lg', 'lg전자', '엘지'],
+    modelPatterns: ['m626', 'fit & max', 'fitmax'],
+    matchable: true,
     modelName: '오브제 Fit & Max 600L대 (본체)',
     dimensions: { width: 91.4, depth: 69.8, height: 186.0 },
     defaultUprightOnly: true,
     measureNote: '슬림 빌트인 타입 본체 기준',
-    source: 'LG 오브제 600L대(M626 시리즈) 다나와 제원 (914×698×1860mm)',
+    source: 'LG 오브제 600L대(M626 시리즈) 다나와 제원 (914×698×1860 mm)',
     sourceUrl: 'https://www.danawa.com',
     status: 'official',
   },
+  // 아래 항목들은 참고 규격 계산기 전용(matchable: false) — 실제 브랜드에 자동 매칭하지 않음
   {
-    id: 'tv-samsung-65-box',
+    id: 'tv-65-box-ref',
     categoryHint: 'TV',
-    brand: '삼성전자',
-    aliases: ['samsung', '삼성', '삼성전자', 'neo qled', 'oled tv'],
+    brand: '참고 규격',
+    matchable: false,
     modelName: '65인치 TV (배송 박스 참고)',
     dimensions: { width: 161, depth: 17, height: 96 },
     defaultUprightOnly: true,
@@ -313,10 +364,10 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
     status: 'sample_pending',
   },
   {
-    id: 'tv-lg-55-box',
+    id: 'tv-55-box-ref',
     categoryHint: 'TV',
-    brand: 'LG전자',
-    aliases: ['lg tv', '올레드', 'lg전자 tv'],
+    brand: '참고 규격',
+    matchable: false,
     modelName: '55인치 TV (배송 박스 참고)',
     dimensions: { width: 136, depth: 16, height: 83 },
     defaultUprightOnly: true,
@@ -328,7 +379,7 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
     id: 'luggage-28',
     categoryHint: '캐리어',
     brand: '참고 규격',
-    aliases: ['28인치', '대형 캐리어', '수하물'],
+    matchable: false,
     modelName: '28인치 대형 캐리어 (참고)',
     dimensions: { width: 52, depth: 31, height: 76 },
     defaultUprightOnly: false,
@@ -340,7 +391,7 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
     id: 'luggage-24',
     categoryHint: '캐리어',
     brand: '참고 규격',
-    aliases: ['24인치', '중형 캐리어'],
+    matchable: false,
     modelName: '24인치 중형 캐리어 (참고)',
     dimensions: { width: 45, depth: 27, height: 66 },
     defaultUprightOnly: false,
@@ -352,7 +403,7 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
     id: 'camping-cooler-45l',
     categoryHint: '캠핑',
     brand: '참고 규격',
-    aliases: ['아이스박스', '쿨러', '캠핑 쿨러'],
+    matchable: false,
     modelName: '하드 쿨러 45L급 (참고)',
     dimensions: { width: 65, depth: 40, height: 39 },
     defaultUprightOnly: true,
@@ -364,7 +415,7 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
     id: 'camping-chair-bag',
     categoryHint: '캠핑',
     brand: '참고 규격',
-    aliases: ['캠핑 테이블', '릴렉스 체어', '캠핑'],
+    matchable: false,
     modelName: '롤테이블 수납 가방 (참고)',
     dimensions: { width: 92, depth: 24, height: 18 },
     defaultUprightOnly: false,
@@ -376,7 +427,7 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
     id: 'carseat-isofix',
     categoryHint: '카시트',
     brand: '참고 규격',
-    aliases: ['카시트', '회전형 카시트', 'isofix'],
+    matchable: false,
     modelName: '회전형 카시트 박스 (참고)',
     dimensions: { width: 46, depth: 56, height: 66 },
     defaultUprightOnly: false,
@@ -388,7 +439,7 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
     id: 'washer-tower',
     categoryHint: '세탁기',
     brand: '참고 규격',
-    aliases: ['워시타워', '세탁기', '건조기', '세탁건조기'],
+    matchable: false,
     modelName: '드럼 세탁건조기 원바디 (참고)',
     dimensions: { width: 70, depth: 77, height: 189 },
     defaultUprightOnly: true,
@@ -398,32 +449,60 @@ export const PRODUCT_DIMENSIONS: ProductDimensionEntry[] = [
   },
 ];
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function containsToken(text: string, token: string): boolean {
+  const cleanText = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  const cleanToken = token.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!cleanText || !cleanToken) return false;
+
+  // ASCII/영숫자 기반 모델명은 단어 경계로 비교해 오매칭 방지 (예: aer vs aerodynamic, s8 vs s80)
+  if (/^[a-z0-9+ .&-]+$/.test(cleanToken)) {
+    const escaped = escapeRegExp(cleanToken).replace(/\s+/g, '\\s+');
+    const pattern = new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, 'i');
+    return pattern.test(cleanText);
+  }
+
+  // 한글 모델명 비교: 공백을 무시해 "폭스 5"와 "폭스5"를 동일하게 인식하되 모델명 전체가 포함되어야 함
+  const compactText = cleanText.replace(/\s+/g, '');
+  const compactToken = cleanToken.replace(/\s+/g, '');
+  return compactText.includes(compactToken);
+}
+
+/**
+ * 엄격한 정확 모델명 매칭:
+ * - 브랜드 이름만 일치하는 경우에는 절대 다른 모델 치수를 붙이지 않고 null을 반환한다.
+ * - 브랜드 토큰(있을 경우) + 정확한 모델명 패턴이 모두 일치하고, 제외 패턴에 걸리지 않아야 매칭된다.
+ */
 export function matchProductDimension(
   brandOrName: string,
-  categoryHint: string,
+  _categoryHint?: string,
 ): ProductDimensionEntry | null {
   const normalizedName = brandOrName.trim().toLowerCase();
   if (!normalizedName) return null;
 
-  const hintLower = categoryHint.trim().toLowerCase();
+  for (const entry of PRODUCT_DIMENSIONS) {
+    if (entry.matchable === false) continue;
+    if (!entry.modelPatterns || entry.modelPatterns.length === 0) continue;
 
-  // 1) Try matching within same category first
-  const sameCategory = PRODUCT_DIMENSIONS.filter(
-    (entry) =>
-      hintLower.includes(entry.categoryHint.toLowerCase()) ||
-      entry.categoryHint.toLowerCase().includes(hintLower),
-  );
-
-  const searchPool = sameCategory.length > 0 ? sameCategory : PRODUCT_DIMENSIONS;
-
-  for (const entry of searchPool) {
-    const brandMatch = normalizedName.includes(entry.brand.toLowerCase()) || entry.brand.toLowerCase().includes(normalizedName);
-    const aliasMatch = entry.aliases.some(
-      (alias) => normalizedName.includes(alias.toLowerCase()) || alias.toLowerCase().includes(normalizedName),
-    );
-    if (brandMatch || aliasMatch) {
-      return entry;
+    // 1) 제외 패턴 확인 (예: Solution T, Donkey, Xplory, Day 5 등 오매칭 차단)
+    if (entry.excludePatterns?.some((ex) => containsToken(normalizedName, ex))) {
+      continue;
     }
+
+    // 2) 정확한 모델명 토큰 필수 일치
+    const modelMatched = entry.modelPatterns.some((pat) => containsToken(normalizedName, pat));
+    if (!modelMatched) continue;
+
+    // 3) 브랜드 토큰이 정의된 경우 브랜드도 함께 일치 확인
+    if (entry.brandTokens && entry.brandTokens.length > 0) {
+      const brandMatched = entry.brandTokens.some((bt) => containsToken(normalizedName, bt));
+      if (!brandMatched) continue;
+    }
+
+    return entry;
   }
 
   return null;

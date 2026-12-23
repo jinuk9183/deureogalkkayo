@@ -230,30 +230,44 @@ export default function App() {
   useEffect(() => {
     const qp = readInitialQueryParams();
     if (qp.key) {
+      const matchedQuick = QUICK_CATEGORIES.find((q) => q.categoryKey === qp.key);
       const cat: GenRankCategory = {
         key: qp.key,
-        name: qp.cat || qp.key,
+        name: qp.cat || matchedQuick?.label || qp.key,
         genrankUrl: `${GENRANK_PUBLIC_URL}/ko/categories/${encodeURIComponent(qp.key)}`,
       };
       loadRankingsForCategory(cat);
     } else {
-      searchCategories(qp.cat || '유모차');
+      const initialCat = qp.cat || '유모차';
+      const matchedQuick = QUICK_CATEGORIES.find(
+        (q) => q.query === initialCat || q.label === initialCat,
+      );
+      if (matchedQuick) {
+        loadRankingsForCategory({
+          key: matchedQuick.categoryKey,
+          name: matchedQuick.label,
+          genrankUrl: `${GENRANK_PUBLIC_URL}/ko/categories/${encodeURIComponent(matchedQuick.categoryKey)}`,
+        });
+      } else {
+        searchCategories(initialCat);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleQuickCategory = (query: string, defaultMode: SpaceMode) => {
-    setCategoryQuery(query);
-    if (settings.mode !== defaultMode) {
-      setSettings((prev) => ({ ...prev, mode: defaultMode }));
+  const handleQuickCategory = (item: (typeof QUICK_CATEGORIES)[number]) => {
+    setCategoryQuery(item.label);
+    if (settings.mode !== item.defaultMode) {
+      setSettings((prev) => ({ ...prev, mode: item.defaultMode }));
     }
     setExpandedRowKey(null);
-    if (apiError && showReferenceList) {
-      setShowReferenceList(true);
-    } else {
-      setShowReferenceList(false);
-      searchCategories(query);
-    }
+    setCategories([]);
+    setShowReferenceList(false);
+    loadRankingsForCategory({
+      key: item.categoryKey,
+      name: item.label,
+      genrankUrl: `${GENRANK_PUBLIC_URL}/ko/categories/${encodeURIComponent(item.categoryKey)}`,
+    });
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -578,12 +592,14 @@ export default function App() {
 
               <div className="flex flex-wrap items-center gap-1.5" aria-label="빠른 카테고리">
                 {QUICK_CATEGORIES.map((item) => {
-                  const active = categoryQuery.trim() === item.query;
+                  const active =
+                    selectedCategory?.key === item.categoryKey &&
+                    categoryQuery.trim() === item.label;
                   return (
                     <button
-                      key={item.query}
+                      key={`${item.categoryKey}-${item.label}`}
                       type="button"
-                      onClick={() => handleQuickCategory(item.query, item.defaultMode)}
+                      onClick={() => handleQuickCategory(item)}
                       className={`h-9 px-2.5 text-[12px] border transition-colors cursor-pointer whitespace-nowrap rounded-[2px] ${
                         active
                           ? 'border-[#1A1A18] bg-[#1A1A18] text-[#FFFFFF] font-medium'
@@ -622,7 +638,13 @@ export default function App() {
             <ApiNoticeBanner
               error={apiError}
               showingReference={showReferenceList}
-              onRetry={() => searchCategories(categoryQuery)}
+              onRetry={() => {
+                if (selectedCategory?.key) {
+                  loadRankingsForCategory(selectedCategory);
+                } else {
+                  searchCategories(categoryQuery);
+                }
+              }}
               onUseReferenceList={() => setShowReferenceList(true)}
               onJumpToDirectMeasure={() => {
                 const el = document.getElementById('direct-measure');

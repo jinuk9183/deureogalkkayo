@@ -35,7 +35,10 @@ export interface ProductDimensionEntry {
   id: string;
   categoryHint: string;       // GenRank 카테고리 검색·매칭 힌트
   brand: string;              // 브랜드명
-  aliases: string[];          // GenRank entity명 매칭 별칭
+  brandTokens?: string[];     // 정확한 브랜드 확인 토큰
+  modelPatterns?: string[];   // 정확한 모델명 패턴 (빈 배열이면 GenRank 자동 매칭 안 함)
+  excludePatterns?: string[]; // 혼동 방지 제외 패턴
+  matchable?: boolean;        // false면 참고 규격 계산기 전용 (GenRank 엔티티 자동 매칭 금지)
   modelName: string;          // 대표 모델명
   dimensions: Dimensions3D;   // cm
   defaultUprightOnly: boolean;

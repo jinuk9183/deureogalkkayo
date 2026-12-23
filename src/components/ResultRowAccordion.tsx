@@ -149,7 +149,7 @@ export function ResultRowAccordion({
                   {formatDims3D(row.dimensions)}
                 </span>
               ) : (
-                <span>치수 미등록 · 눌러서 직접 입력</span>
+                <span>치수 미등록 (직접 입력 가능)</span>
               )}
               <span aria-hidden="true">·</span>
               <span>{row.isUserOverride ? '사용자 실측' : STATUS_LABELS[row.status]}</span>
