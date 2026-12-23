@@ -109,18 +109,133 @@ type ProductIconKind =
   | 'robovac'
   | 'box';
 
-function inferProductKind(hint: string, label: string): ProductIconKind {
-  const s = `${hint} ${label}`.toLowerCase();
-  if (s.includes('카시트') || s.includes('carseat') || s.includes('isofix') || s.includes('solution') || s.includes('sirona') || s.includes('아이스핀') || s.includes('조이')) return 'carseat';
-  if (s.includes('유모차') || s.includes('stroller') || s.includes('요요') || s.includes('yoyo') || s.includes('부가부') || s.includes('bugaboo') || s.includes('프리암') || s.includes('에어')) return 'stroller';
-  if (s.includes('캐리어') || s.includes('luggage') || s.includes('리모와') || s.includes('rimowa') || s.includes('샘소나이트')) return 'luggage';
-  if (s.includes('골프') || s.includes('golf') || s.includes('캐디백')) return 'golf';
-  if (s.includes('캠핑') || s.includes('camping') || s.includes('체어') || s.includes('테이블') || s.includes('텐트') || s.includes('쿨러') || s.includes('igt') || s.includes('헬리녹스') || s.includes('스노우피크') || s.includes('예티')) return 'camping';
-  if (s.includes('냉장고') || s.includes('fridge') || s.includes('오브제') || s.includes('비스포크')) return 'fridge';
-  if (s.includes('세탁') || s.includes('건조') || s.includes('washer')) return 'washer';
-  if (s.includes('tv') || s.includes('oled') || s.includes('qled') || s.includes('티비')) return 'tv';
-  if (s.includes('로봇청소기') || s.includes('청소기') || s.includes('robovac') || s.includes('로보락') || s.includes('roborock')) return 'robovac';
+function matchProductKindText(raw: string): ProductIconKind {
+  const s = raw.toLowerCase();
+  if (
+    s.includes('카시트') ||
+    s.includes('carseat') ||
+    s.includes('car seat') ||
+    s.includes('isofix') ||
+    s.includes('solution') ||
+    s.includes('솔루션') ||
+    s.includes('sirona') ||
+    s.includes('시로나') ||
+    s.includes('아이스핀') ||
+    s.includes('조이')
+  ) {
+    return 'carseat';
+  }
+  if (
+    s.includes('로봇청소기') ||
+    s.includes('청소기') ||
+    s.includes('robovac') ||
+    s.includes('로보락') ||
+    s.includes('roborock') ||
+    s.includes('에코백스') ||
+    s.includes('드리미') ||
+    s.includes('올인원 스테이션')
+  ) {
+    return 'robovac';
+  }
+  if (
+    s.includes('유모차') ||
+    s.includes('stroller') ||
+    s.includes('요요') ||
+    s.includes('yoyo') ||
+    s.includes('부가부') ||
+    s.includes('bugaboo') ||
+    s.includes('드래곤플라이') ||
+    s.includes('dragonfly') ||
+    s.includes('폭스') ||
+    s.includes('fox') ||
+    s.includes('버터플라이') ||
+    s.includes('butterfly') ||
+    s.includes('프리암') ||
+    s.includes('priam') ||
+    s.includes('줄즈') ||
+    s.includes('joolz') ||
+    s.includes('에어+') ||
+    s.includes('에어플러스')
+  ) {
+    return 'stroller';
+  }
+  if (
+    s.includes('캐리어') ||
+    s.includes('luggage') ||
+    s.includes('리모와') ||
+    s.includes('rimowa') ||
+    s.includes('샘소나이트') ||
+    s.includes('samsonite')
+  ) {
+    return 'luggage';
+  }
+  if (s.includes('골프') || s.includes('golf') || s.includes('캐디백')) {
+    return 'golf';
+  }
+  if (
+    s.includes('캠핑') ||
+    s.includes('camping') ||
+    s.includes('헬리녹스') ||
+    s.includes('helinox') ||
+    s.includes('스노우피크') ||
+    s.includes('snow peak') ||
+    s.includes('snowpeak') ||
+    s.includes('예티') ||
+    s.includes('yeti') ||
+    s.includes('체어원') ||
+    s.includes('테이블원') ||
+    s.includes('롤테이블') ||
+    s.includes('체어') ||
+    s.includes('테이블') ||
+    s.includes('텐트') ||
+    s.includes('어메니티돔') ||
+    s.includes('쿨러') ||
+    s.includes('툰드라') ||
+    s.includes('igt') ||
+    s.includes('ck-080') ||
+    s.includes('sde-001') ||
+    s.includes('파우치') ||
+    s.includes('캐리백')
+  ) {
+    return 'camping';
+  }
+  if (
+    s.includes('tv') ||
+    s.includes('oled') ||
+    s.includes('qled') ||
+    s.includes('티비') ||
+    s.includes('s90d') ||
+    s.includes('qn90d') ||
+    s.includes('65c4') ||
+    s.includes('77c4') ||
+    s.includes('83c4')
+  ) {
+    return 'tv';
+  }
+  if (
+    s.includes('냉장고') ||
+    s.includes('fridge') ||
+    s.includes('디오스') ||
+    s.includes('오브제') ||
+    s.includes('비스포크') ||
+    s.includes('fit & max') ||
+    s.includes('fitmax') ||
+    s.includes('t876') ||
+    s.includes('m626')
+  ) {
+    return 'fridge';
+  }
+  if (s.includes('세탁') || s.includes('건조') || s.includes('washer')) {
+    return 'washer';
+  }
   return 'box';
+}
+
+function inferProductKind(hint: string, label: string): ProductIconKind {
+  // Always identify icon by the product's own brand/model first so active category filters never override it
+  const fromLabel = matchProductKindText(label);
+  if (fromLabel !== 'box') return fromLabel;
+  return matchProductKindText(hint);
 }
 
 export function ProductThumbnailSvg({

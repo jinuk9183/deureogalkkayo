@@ -59,6 +59,17 @@ export function formatDims2D(width: number, height: number): string {
   return `${formatCmCompact(width)} × ${formatCmCompact(height)} cm`;
 }
 
+/** 한국어 받침 유무에 따라 주격 조사 '이' 또는 '가'를 붙여 반환한다. */
+export function withSubjectParticle(word: string): string {
+  const trimmed = word.trim();
+  if (!trimmed) return word;
+  const code = trimmed.charCodeAt(trimmed.length - 1);
+  if (code >= 0xac00 && code <= 0xd7a3) {
+    return `${trimmed}${(code - 0xac00) % 28 !== 0 ? '이' : '가'}`;
+  }
+  return `${trimmed}이(가)`;
+}
+
 export function isValidDimensions(dims: Dimensions3D | null | undefined): dims is Dimensions3D {
   if (!dims) return false;
   return (
@@ -229,16 +240,16 @@ export function describeFitResult(fit: FitEvaluation): string {
 
   if (best.verdict === 'no') {
     if (fit.uprightOnly && bestLaying && bestLaying.minMargin >= 0) {
-      return `${best.limitingFactor}가 ${Math.abs(best.minMargin).toFixed(1)} cm 부족해 세워 넣을 수 없습니다. 눕혀서 넣으면 ${bestLaying.minMargin.toFixed(1)} cm 남습니다.`;
+      return `${withSubjectParticle(best.limitingFactor)} ${Math.abs(best.minMargin).toFixed(1)} cm 부족해 세워 넣을 수 없습니다. 눕혀서 넣으면 ${bestLaying.minMargin.toFixed(1)} cm 남습니다.`;
     }
     if (!best.fitsOpening && best.fitsInterior) {
-      return `내부 공간에는 들어가지만 ${best.limitingFactor}가 ${Math.abs(best.minMargin).toFixed(1)} cm 부족합니다.`;
+      return `내부 공간에는 들어가지만 ${withSubjectParticle(best.limitingFactor)} ${Math.abs(best.minMargin).toFixed(1)} cm 부족합니다.`;
     }
-    return `모든 허용 방향에서 걸립니다. 가장 유리한 배치에서도 ${best.limitingFactor}가 ${Math.abs(best.minMargin).toFixed(1)} cm 부족합니다.`;
+    return `모든 허용 방향에서 걸립니다. 가장 유리한 배치에서도 ${withSubjectParticle(best.limitingFactor)} ${Math.abs(best.minMargin).toFixed(1)} cm 부족합니다.`;
   }
 
   if (!best.isUpright && bestUpright && bestUpright.minMargin < 0) {
-    return `${bestUpright.limitingFactor}가 ${Math.abs(bestUpright.minMargin).toFixed(1)} cm 부족해 세워 넣을 수 없습니다. 눕혀서 넣으면 ${best.minMargin.toFixed(1)} cm 남습니다.`;
+    return `${withSubjectParticle(bestUpright.limitingFactor)} ${Math.abs(bestUpright.minMargin).toFixed(1)} cm 부족해 세워 넣을 수 없습니다. 눕혀서 넣으면 ${best.minMargin.toFixed(1)} cm 남습니다.`;
   }
 
   const poseText = best.isUpright ? '세워' : '눕혀서';

@@ -855,8 +855,8 @@ export default function App() {
                   >
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                       <ProductThumbnailSvg
-                        categoryHint={activeChip?.id !== 'all' ? activeChip.label : selectedCategory?.name || ''}
-                        label={`${row.brand} ${row.modelName}`}
+                        categoryHint={row.isGenRank ? (activeChip?.id !== 'all' ? activeChip.label : selectedCategory?.name || '') : ''}
+                        label={`${row.brand} ${row.modelName} ${row.measureNote || ''}`}
                       />
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
@@ -933,7 +933,7 @@ export default function App() {
           space={activeSpace}
           clearanceCm={settings.clearanceCm}
           questions={questions}
-          categoryHint={activeChip?.id !== 'all' ? activeChip.label : selectedCategory?.name || ''}
+          categoryHint={selectedRow?.isGenRank ? (activeChip?.id !== 'all' ? activeChip.label : selectedCategory?.name || '') : ''}
           onSaveOverride={handleSaveOverride}
           onResetOverride={handleResetOverride}
           onCopyShareLink={handleCopyShareLink}

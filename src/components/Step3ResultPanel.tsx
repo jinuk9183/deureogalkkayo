@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, Link2, RotateCcw } from 'lucide-react';
 import { STATUS_LABELS } from '../data/dimensions.ts';
-import { describeFitResult, formatCm, formatDims3D } from '../lib/fitEngine.ts';
+import { describeFitResult, formatCm, formatDims3D, withSubjectParticle } from '../lib/fitEngine.ts';
 import { fetchGenRankEntity, GENRANK_PUBLIC_URL } from '../lib/genrankClient.ts';
 import type {
   ApiErrorInfo,
@@ -156,7 +156,7 @@ export function Step3ResultPanel({
   const summarySentence =
     isCustomPose && activeOrientation
       ? activeOrientation.verdict === 'no'
-        ? `선택한 배치(${activeOrientation.label})에서는 ${activeOrientation.limitingFactor}이(가) ${formatCm(Math.abs(activeOrientation.minMargin))} 모자랍니다.${
+        ? `선택한 배치(${activeOrientation.label})에서는 ${withSubjectParticle(activeOrientation.limitingFactor)} ${formatCm(Math.abs(activeOrientation.minMargin))} 모자랍니다.${
             row.fit.verdict === 'ok' || row.fit.verdict === 'tight'
               ? ' (최적 배치 기준으로는 들어갑니다.)'
               : ''
@@ -192,7 +192,10 @@ export function Step3ResultPanel({
       {/* STEP 3 Header & Selected Item Summary */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#EAE7DF] min-w-0">
         <div className="flex items-start gap-3 min-w-0">
-          <ProductThumbnailSvg categoryHint={categoryHint} label={`${row.brand} ${row.modelName}`} />
+          <ProductThumbnailSvg
+            categoryHint={categoryHint}
+            label={`${row.brand} ${row.modelName} ${row.measureNote || ''}`}
+          />
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-mono text-[10px] font-semibold text-[#1A1A18] bg-[#F4F2EC] border border-[#D9D5CA] px-1.5 py-0.5 shrink-0">
