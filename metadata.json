@@ -1,6 +1,6 @@
 {
   "name": "들어갈까요?",
-  "description": "AI가 추천한 1위 유모차·캠핑용품·가전, 내 차 트렁크와 우리 집 현관에 실제로 들어가는지 cm로 판정하고 다시 줄 세워 주는 웹앱",
+  "description": "유모차·카시트·캠핑용품·골프백 결제 전날 밤, 내 차 트렁크에 실제로 들어가는지 GenRank 순위와 제조사 공식 치수로 판정하고 도면으로 확인하는 웹앱",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

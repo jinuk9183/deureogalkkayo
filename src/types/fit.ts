@@ -275,3 +275,17 @@ export interface CarMemoryState {
   lastWeekStart: string | null;
   lastRankings: Record<string, Record<string, number>>; // categoryKey -> { entityName/id -> rank }
 }
+
+export interface SavedCandidateItem {
+  rowKey: string;
+  specId?: string;
+  entityId?: string;
+  categoryKey?: string;
+  categoryHint: string;
+  brand: string;
+  modelName: string;
+  savedRank: number | null;
+  savedWeekStart: string | null;
+  savedAt: string;
+  genrankUrl?: string;
+}

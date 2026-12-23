@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
+  Bookmark,
+  BookmarkCheck,
+  CalendarPlus,
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
@@ -17,6 +20,7 @@ import {
   withSubjectParticle,
 } from '../lib/fitEngine.ts';
 import { fetchGenRankEntity, GENRANK_PUBLIC_URL } from '../lib/genrankClient.ts';
+import { buildMeasurementIcs, type NextMeasurementSchedule } from '../lib/realFindings.ts';
 import type {
   ApiErrorInfo,
   Dimensions3D,
@@ -51,6 +55,9 @@ interface Step3ResultPanelProps {
   onCopyShareLink: () => void;
   onActionToast: (message: string) => void;
   categoryHint?: string;
+  nextSchedule: NextMeasurementSchedule;
+  isCandidateSaved: boolean;
+  onToggleCandidate: (row: EvaluatedRow) => void;
 }
 
 const BIG_STAMP: Record<EvaluatedRow['fit']['verdict'], { label: string; className: string }> = {
@@ -108,6 +115,9 @@ export function Step3ResultPanel({
   onCopyShareLink,
   onActionToast,
   categoryHint = '',
+  nextSchedule,
+  isCandidateSaved,
+  onToggleCandidate,
 }: Step3ResultPanelProps) {
   const blueprintWrapRef = useRef<HTMLDivElement>(null);
   const [showTable, setShowTable] = useState(false);
@@ -349,6 +359,27 @@ export function Step3ResultPanel({
     }
   };
 
+  const handleDownloadIcs = () => {
+    const shareUrl = `${window.location.origin}/car/${encodeURIComponent(space.id)}${row.specId ? `?item=${encodeURIComponent(row.specId)}` : ''}`;
+    const icsContent = buildMeasurementIcs({
+      carName: space.name,
+      itemName: `${row.brand} ${productDisplay}`,
+      verdictLabel: stamp.label,
+      schedule: nextSchedule,
+      url: shareUrl,
+    });
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `deureogalkkayo-next-${nextSchedule.compactDate}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    onActionToast(`다음 측정 주(${nextSchedule.dateStr}) 캘린더(.ics)를 저장했습니다.`);
+  };
+
   const showAlternativeCta =
     alternativeRow &&
     (displayVerdict === 'no' || displayVerdict === 'tight') &&
@@ -493,33 +524,62 @@ export function Step3ResultPanel({
         </div>
       )}
 
-      {/* 3 Post-Verdict Action Buttons */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <button
-          type="button"
-          onClick={handleExportPng}
-          disabled={!activeOrientation || exportingPng}
-          className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#1A1A18] bg-[#1A1A18] text-[#FFFFFF] text-[12px] font-medium hover:bg-[#33332F] disabled:opacity-45 cursor-pointer rounded-[2px] whitespace-nowrap"
-        >
-          <Download className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-          {exportingPng ? 'PNG 생성 중…' : '도면 PNG 저장'}
-        </button>
-        <button
-          type="button"
-          onClick={onCopyShareLink}
-          className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#D9D5CA] bg-[#FFFFFF] text-[12px] font-medium text-[#1A1A18] hover:border-[#1A1A18] cursor-pointer rounded-[2px] whitespace-nowrap"
-        >
-          <Link2 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-          결과 공유 링크 복사
-        </button>
-        <button
-          type="button"
-          onClick={handleCopyChecklist}
-          className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#D9D5CA] bg-[#FFFFFF] text-[12px] font-medium text-[#1A1A18] hover:border-[#1A1A18] cursor-pointer rounded-[2px] whitespace-nowrap"
-        >
-          <ClipboardCheck className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-          실측 체크리스트 복사
-        </button>
+      {/* Post-Verdict Action Buttons: PNG / Share / Checklist + .ics / Compare Tray */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={handleExportPng}
+            disabled={!activeOrientation || exportingPng}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#1A1A18] bg-[#1A1A18] text-[#FFFFFF] text-[12px] font-medium hover:bg-[#33332F] disabled:opacity-45 cursor-pointer rounded-[2px] whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+            {exportingPng ? 'PNG 생성 중…' : '도면 PNG 저장'}
+          </button>
+          <button
+            type="button"
+            onClick={onCopyShareLink}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#D9D5CA] bg-[#FFFFFF] text-[12px] font-medium text-[#1A1A18] hover:border-[#1A1A18] cursor-pointer rounded-[2px] whitespace-nowrap"
+          >
+            <Link2 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+            결과 공유 링크 복사
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyChecklist}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#D9D5CA] bg-[#FFFFFF] text-[12px] font-medium text-[#1A1A18] hover:border-[#1A1A18] cursor-pointer rounded-[2px] whitespace-nowrap"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+            실측 체크리스트 복사
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleDownloadIcs}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#D9D5CA] bg-[#FAF9F5] text-[12px] font-medium text-[#1A1A18] hover:border-[#1A1A18] cursor-pointer rounded-[2px] whitespace-nowrap"
+          >
+            <CalendarPlus className="w-3.5 h-3.5 text-[#63615A]" strokeWidth={1.5} aria-hidden="true" />
+            다음 측정 주 알림(.ics) 저장
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleCandidate(row)}
+            className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 border text-[12px] font-medium cursor-pointer rounded-[2px] whitespace-nowrap transition-colors ${
+              isCandidateSaved
+                ? 'border-[#1B5E3C] bg-[#1B5E3C]/[0.06] text-[#1B5E3C]'
+                : 'border-[#D9D5CA] bg-[#FAF9F5] text-[#1A1A18] hover:border-[#1A1A18]'
+            }`}
+          >
+            {isCandidateSaved ? (
+              <BookmarkCheck className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+            ) : (
+              <Bookmark className="w-3.5 h-3.5 text-[#63615A]" strokeWidth={1.5} aria-hidden="true" />
+            )}
+            {isCandidateSaved ? '비교함 저장됨 (해제)' : '내 후보 비교함 저장'}
+          </button>
+        </div>
       </div>
 
       {/* Inline Dimension Input Form */}

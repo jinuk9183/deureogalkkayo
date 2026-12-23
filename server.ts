@@ -97,6 +97,10 @@ async function startServer(): Promise<void> {
     });
   });
 
+  const CAR_ALIASES: Record<string, string> = {
+    'tesla-model-y': 'tesla-modely',
+  };
+
   const ITEM_ALIASES: Record<string, string> = {
     'stokke-yoyo3': 'stroller-yoyo3',
     'stokke-yoyo2': 'stroller-yoyo2',
@@ -108,7 +112,16 @@ async function startServer(): Promise<void> {
   };
 
   if (isProd) {
-    // Handle canonical redirects for item brand aliases identically to vercel.json
+    // Handle canonical redirects for car/item aliases identically to vercel.json
+    app.get('/car/:slug', (req: Request, res: Response, next) => {
+      const slug = req.params.slug;
+      const target = CAR_ALIASES[slug];
+      if (target) {
+        res.redirect(301, `/car/${target}`);
+        return;
+      }
+      next();
+    });
     app.get('/item/:slug', (req: Request, res: Response, next) => {
       const slug = req.params.slug;
       const target = ITEM_ALIASES[slug];

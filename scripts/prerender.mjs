@@ -1,12 +1,19 @@
 /**
  * SSG 프리렌더 스크립트 (vite build 이후 tsx로 실행)
- * 1) dist/index.html 에 실제 서비스 소개·22개 차종·18개 품목·아반떼 CN7 판정표·GenRank 원문 사실을 HTML로 주입
- * 2) dist/car/{id}/index.html (22개) 및 dist/item/{id}/index.html (18개) 정적 SEO 페이지 생성
- * 3) dist/sitemap.xml 및 public/sitemap.xml (총 41개 URL) 생성
+ * 1) dist/index.html 에 실제 서비스 소개·22개 차종·38개 품목·대표 5개 차종 통과율·기내 반입 검증·교체 예시·GenRank 원문 사실을 HTML로 주입
+ * 2) dist/car/{id}/index.html (22개) 및 dist/item/{id}/index.html (38개) 정적 SEO 페이지 생성
+ * 3) dist/sitemap.xml 및 public/sitemap.xml (총 61개 URL) 생성
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { describeFitResult, evaluateFit, formatCm, formatDims3D } from '../src/lib/fitEngine.ts';
+import {
+  computeCabinBaggageChecks,
+  computeCarPassRates,
+  computeFeaturedSwapExample,
+  getGenRankCategoryUrl,
+  getNextMeasurementSundayKst,
+} from '../src/lib/realFindings.ts';
 
 const SITE_URL = 'https://deureogalkkayo.vercel.app';
 const OG_IMAGE = `${SITE_URL}/og-image.png`;
@@ -103,18 +110,53 @@ function injectPage(template, { title, description, canonicalPath, bodyHtml, jso
 
 const template = fs.readFileSync(templatePath, 'utf8');
 const avante = cars.find((c) => c.id === 'avante-cn7') || cars[0];
+const nextSchedule = getNextMeasurementSundayKst();
 const weekText = snapshot.week_start
-  ? `측정 주 ${snapshot.week_start} (출처: GenRank.com)`
-  : '측정 주 확인 대기 (출처: GenRank.com)';
+  ? `측정 주 ${snapshot.week_start} · 다음 측정 주 ${nextSchedule.dateStr} (D-${nextSchedule.daysLeft}) · 출처: GenRank.com`
+  : `측정 주 확인 대기 · 다음 측정 주 ${nextSchedule.dateStr} (D-${nextSchedule.daysLeft}) · 출처: GenRank.com`;
+
+const passRates = computeCarPassRates(cars, specs, 3);
+const cabinSummary = computeCabinBaggageChecks(specs);
+const swapExample = computeFeaturedSwapExample(cars, specs, 'avante-cn7', 'stroller-dragonfly', 'stroller-butterfly2', 3);
 
 // 1) Home page prerendered HTML
 const avanteRowsHtml = specs
   .map((spec) => {
     const fit = evaluateFit(spec.dimensions, avante, { clearanceCm: 3, uprightOnly: spec.defaultUprightOnly });
     const margin = fit.best ? formatCm(fit.best.minMargin, true) : '-';
-    return `<tr><td><a href="/item/${escapeHtml(spec.id)}">${escapeHtml(spec.brand)} ${escapeHtml(spec.modelName)}</a></td><td>${escapeHtml(formatDims3D(spec.dimensions))}</td><td>${escapeHtml(verdictKo(fit.verdict))}</td><td>${escapeHtml(margin)}</td></tr>`;
+    const catUrl = getGenRankCategoryUrl(spec.categoryKey || 'products-baby-strollers');
+    return `<tr><td><a href="/item/${escapeHtml(spec.id)}">${escapeHtml(spec.brand)} ${escapeHtml(spec.modelName)}</a></td><td>${escapeHtml(formatDims3D(spec.dimensions))}</td><td>${escapeHtml(verdictKo(fit.verdict))}</td><td><span style="white-space:nowrap">${escapeHtml(margin)}</span></td><td><a href="${escapeHtml(catUrl)}">GenRank</a></td></tr>`;
   })
   .join('');
+
+const passRateRowsHtml = passRates
+  .map(
+    (row) =>
+      `<tr><td><a href="/car/${escapeHtml(row.carId)}">${escapeHtml(row.carName)}</a> (${escapeHtml(row.group)})</td>` +
+      `<td>${escapeHtml(row.passed)}/${escapeHtml(row.total)} (${escapeHtml(row.passPct.toFixed(1))}%)</td>` +
+      `<td>여유 ${escapeHtml(row.okCount)} · 빠듯함 ${escapeHtml(row.tightCount)} · 불가 ${escapeHtml(row.failCount)}</td>` +
+      `<td><a href="${escapeHtml(row.genrankUrl)}">GenRank 순위</a></td></tr>`,
+  )
+  .join('');
+
+const cabinRowsHtml = cabinSummary.items
+  .filter((item) => item.isPortableOrCompact || item.exceeds)
+  .map(
+    (item) =>
+      `<tr><td><a href="/item/${escapeHtml(item.specId)}">${escapeHtml(item.brand)} ${escapeHtml(item.modelName)}</a></td>` +
+      `<td>${escapeHtml(item.sortedDims.join('×'))} cm</td>` +
+      `<td>${item.exceeds ? escapeHtml(item.overLabels.join(', ')) : '기준 충족'}</td>` +
+      `<td>${item.sourceUrl ? `<a href="${escapeHtml(item.sourceUrl)}">공식 출처</a>` : escapeHtml(item.source)} · <a href="${escapeHtml(item.genrankUrl)}">GenRank</a></td></tr>`,
+  )
+  .join('');
+
+const swapExampleHtml = swapExample
+  ? `<p><strong>대체 모델 교체 예시 (${escapeHtml(swapExample.carName)}):</strong> ` +
+    `<a href="/item/${escapeHtml(swapExample.fromId)}">${escapeHtml(swapExample.fromLabel)}</a> ` +
+    `${escapeHtml(verdictKo(swapExample.fromVerdict))} <span style="white-space:nowrap">${escapeHtml(swapExample.fromMarginCm !== null ? formatCm(swapExample.fromMarginCm, true) : '-')}</span> → ` +
+    `<a href="/item/${escapeHtml(swapExample.toId)}">${escapeHtml(swapExample.toLabel)}</a> ` +
+    `${escapeHtml(verdictKo(swapExample.toVerdict))} <span style="white-space:nowrap">${escapeHtml(swapExample.toMarginCm !== null ? formatCm(swapExample.toMarginCm, true) : '-')}</span></p>`
+  : '';
 
 function buildInsightsHtml(insights) {
   const parts = [];
@@ -169,12 +211,20 @@ const homeBody = `
 <main style="max-width:960px;margin:0 auto;padding:24px;font-family:sans-serif;color:#1A1A18;background:#F4F2EC;">
   <header><h1>들어갈까요? — 내 차 트렁크 유모차·카시트·캠핑용품 실측 판정</h1>
   <p>유모차·카시트·캠핑용품 결제 전날 밤, 내 차 트렁크에 실제로 들어가는지 확인하세요. ${escapeHtml(weekText)}</p></header>
+  <section><h2>실측 데이터 발견 — 공식 제원 ${specs.filter((s) => s.status === 'official').length}종 교차 검증</h2>
+  ${swapExampleHtml}
+  <h3>대표 5개 차종 공식 제원 통과율 비교</h3>
+  <table><thead><tr><th>차종</th><th>통과율</th><th>세부 판정</th><th>출처</th></tr></thead><tbody>${passRateRowsHtml}</tbody></table>
+  <h3>기내 반입 기준(55×40×20 cm) 초과 검증 — 공식 유모차 ${cabinSummary.totalStrollers}종 중 ${cabinSummary.exceedStrollers}종 초과 (휴대·절충형 ${cabinSummary.portableExceedCount}/${cabinSummary.portableCount}종)</h3>
+  <table><thead><tr><th>모델</th><th>정렬 치수(긴 변→짧은 변)</th><th>기준 초과분</th><th>출처</th></tr></thead><tbody>${cabinRowsHtml}</tbody></table>
+  </section>
   <section><h2>GenRank 원문에서 찾은 사실</h2>${insightSummaryHtml}
   <p><a href="${GENRANK_URL}/c/products-baby-strollers">GenRank 유모차 순위</a> · <a href="${GENRANK_URL}/c/products-sports-camping">GenRank 캠핑용품 순위</a></p></section>
   <section><h2>아반떼 CN7 기준 주요 품목 적재 판정표 (참고치)</h2>
-  <table><thead><tr><th>제품</th><th>치수</th><th>판정</th><th>최소 여유</th></tr></thead><tbody>${avanteRowsHtml}</tbody></table></section>
+  <table><thead><tr><th>제품</th><th>치수</th><th>판정</th><th>최소 여유</th><th>순위 출처</th></tr></thead><tbody>${avanteRowsHtml}</tbody></table></section>
   <section><h2>지원 차종 22종</h2><ul>${cars.map((c) => `<li><a href="/car/${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.group)}) — 내부 ${escapeHtml(c.interior.width)}×${escapeHtml(c.interior.depth)}×${escapeHtml(c.interior.height)} cm</a></li>`).join('')}</ul></section>
   <section><h2>공식·참고 제원 ${specs.length}종 (공식 ${specs.filter((s) => s.status === 'official').length} · 참고 ${specs.filter((s) => s.status !== 'official').length})</h2><ul>${specs.map((s) => `<li><a href="/item/${escapeHtml(s.id)}">${escapeHtml(s.brand)} ${escapeHtml(s.modelName)} — ${escapeHtml(formatDims3D(s.dimensions))}</a></li>`).join('')}</ul></section>
+  <footer><p><a href="/car/avante-cn7">아반떼 CN7</a> · <a href="/car/tesla-modely">테슬라 모델 Y</a> · <a href="/car/kia-ray">기아 레이</a> · <a href="/item/stroller-yoyo3">스토케 요요3</a> · <a href="/item/stroller-dragonfly">부가부 드래곤플라이</a> · <a href="/sitemap.xml">sitemap.xml</a></p></footer>
 </main>`;
 
 fs.writeFileSync(

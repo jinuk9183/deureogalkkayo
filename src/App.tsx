@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, RefreshCw, Search, X } from 'lucide-react';
 import snapshotRaw from '../data/genrank-snapshot.json';
 import { ApiNoticeBanner } from './components/ApiNoticeBanner.tsx';
+import { CompareTray } from './components/CompareTray.tsx';
 import { ProductThumbnailSvg } from './components/DraftingThumbnails.tsx';
 import { GenRankInsightsPanel } from './components/GenRankInsightsPanel.tsx';
+import { RealFindingsPanel } from './components/RealFindingsPanel.tsx';
 import { SpaceSelector } from './components/SpaceSelector.tsx';
 import { Step3ResultPanel } from './components/Step3ResultPanel.tsx';
 import { VerdictTag } from './components/VerdictTag.tsx';
@@ -30,6 +32,13 @@ import {
   GENRANK_PUBLIC_URL,
 } from './lib/genrankClient.ts';
 import { UI_MESSAGES } from './lib/messages.ts';
+import {
+  computeCabinBaggageChecks,
+  computeCarPassRates,
+  computeFeaturedSwapExample,
+  getGenRankCategoryUrl,
+  getNextMeasurementSundayKst,
+} from './lib/realFindings.ts';
 import type {
   ApiErrorInfo,
   CarMemoryState,
@@ -39,12 +48,14 @@ import type {
   GenRankQuestion,
   GenRankRankingItem,
   GenRankSnapshot,
+  SavedCandidateItem,
   SavedUserSettings,
   SpacePreset,
 } from './types/fit.ts';
 
 const SETTINGS_KEY = 'fitcheck_car_settings_v1';
 const CAR_MEMORY_KEY = 'fitcheck_car_memory_v1';
+const CANDIDATES_KEY = 'fitcheck_compare_candidates_v1';
 const DEFAULT_CAR_ID = 'avante-cn7';
 const DEFAULT_SPEC_ID = 'stroller-dragonfly';
 const CORE_CATEGORIES: Array<{ key: string; name: string }> = [
@@ -98,6 +109,24 @@ function loadCarMemory(): CarMemoryState | null {
   }
 }
 
+function loadSavedCandidates(): SavedCandidateItem[] {
+  try {
+    const raw = window.localStorage.getItem(CANDIDATES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((x): x is SavedCandidateItem => Boolean(x && typeof x.rowKey === 'string' && typeof x.brand === 'string'))
+      .slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+
+const CAR_SLUG_ALIASES: Record<string, string> = {
+  'tesla-model-y': 'tesla-modely',
+};
+
 const ITEM_SLUG_ALIASES: Record<string, string> = {
   'stokke-yoyo3': 'stroller-yoyo3',
   'stokke-yoyo2': 'stroller-yoyo2',
@@ -119,6 +148,9 @@ function parseRouteHints(): { carSlug: string | null; itemSlug: string | null } 
   const itemMatch = path.match(/^\/item\/([^/?#]+)/);
   if (itemMatch) itemSlug = decodeURIComponent(itemMatch[1]);
 
+  if (carSlug && CAR_SLUG_ALIASES[carSlug]) {
+    carSlug = CAR_SLUG_ALIASES[carSlug];
+  }
   if (itemSlug && ITEM_SLUG_ALIASES[itemSlug]) {
     itemSlug = ITEM_SLUG_ALIASES[itemSlug];
   }
@@ -155,6 +187,7 @@ export default function App() {
   });
 
   const [carMemory, setCarMemory] = useState<CarMemoryState | null>(() => loadCarMemory());
+  const [savedCandidates, setSavedCandidates] = useState<SavedCandidateItem[]>(() => loadSavedCandidates());
   const [activeCategoryChip, setActiveCategoryChip] = useState<string>('전체');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortMode, setSortMode] = useState<SortMode>('measured');
@@ -209,6 +242,25 @@ export default function App() {
       // Ignore storage quota errors cleanly
     }
   }, [settings]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CANDIDATES_KEY, JSON.stringify(savedCandidates));
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  }, [savedCandidates]);
+
+  const nextSchedule = useMemo(() => getNextMeasurementSundayKst(), []);
+  const carPassRates = useMemo(
+    () => computeCarPassRates(SPACE_PRESETS, PRODUCT_DIMENSIONS, settings.clearanceCm),
+    [settings.clearanceCm],
+  );
+  const cabinCheck = useMemo(() => computeCabinBaggageChecks(PRODUCT_DIMENSIONS), []);
+  const swapExample = useMemo(
+    () => computeFeaturedSwapExample(SPACE_PRESETS, PRODUCT_DIMENSIONS, 'avante-cn7', 'stroller-dragonfly', 'stroller-butterfly2', settings.clearanceCm),
+    [settings.clearanceCm],
+  );
 
   const activeSpace: SpacePreset = useMemo(() => {
     if (settings.customCar && settings.customCar.id === settings.carPresetId) {
@@ -592,7 +644,44 @@ export default function App() {
     }
   };
 
+  const handleToggleCandidate = useCallback(
+    (target: EvaluatedRow) => {
+      setSavedCandidates((prev) => {
+        const exists = prev.some((c) => c.rowKey === target.rowKey);
+        if (exists) {
+          showToast('후보 비교함에서 제외했습니다.');
+          return prev.filter((c) => c.rowKey !== target.rowKey);
+        }
+        const entry: SavedCandidateItem = {
+          rowKey: target.rowKey,
+          specId: target.specId,
+          entityId: target.entityId,
+          categoryKey: target.categoryKey,
+          categoryHint: target.categoryHint,
+          brand: target.brand,
+          modelName: target.modelName,
+          savedRank: target.isGenRank ? target.rank : null,
+          savedWeekStart: target.weekStart || weekStart,
+          savedAt: new Date().toISOString(),
+          genrankUrl: target.genrankUrl,
+        };
+        if (prev.length >= 3) {
+          showToast('비교함은 최대 3개까지 저장됩니다. 가장 오래된 항목을 교체했습니다.');
+          return [...prev.slice(1), entry];
+        }
+        showToast(`${target.brand}을(를) 내 후보 비교함에 저장했습니다.`);
+        return [...prev, entry];
+      });
+    },
+    [showToast, weekStart],
+  );
+
   const isRememberedCar = carMemory?.carId === activeSpace.id;
+  const isCurrentCandidateSaved = selectedRow
+    ? savedCandidates.some((c) => c.rowKey === selectedRow.rowKey)
+    : false;
+  const rayRate = carPassRates.find((r) => r.carId === 'kia-ray');
+  const avanteRate = carPassRates.find((r) => r.carId === 'avante-cn7');
 
   return (
     <div className="min-h-screen bg-[#F4F2EC] text-[#1A1A18] overflow-x-hidden">
@@ -614,11 +703,14 @@ export default function App() {
           <h1 className="text-[16px] sm:text-[19px] font-bold text-[#1A1A18] tracking-[-0.02em] break-keep">
             {UI_MESSAGES.APP_TAGLINE}
           </h1>
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] text-[#63615A]">
+          <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11.5px] text-[#63615A]">
             <span className="font-mono tabular-nums">
               {weekStart
                 ? `측정 주 ${weekStart} (출처: GenRank.com)`
                 : '측정 주 확인 대기 (출처: GenRank.com)'}
+            </span>
+            <span className="font-mono tabular-nums text-[10.5px] text-[#1A1A18] bg-[#FFFFFF] border border-[#D9D5CA] px-1.5 py-0.5 whitespace-nowrap">
+              다음 측정 주 {nextSchedule.dateStr} (D-{nextSchedule.daysLeft})
             </span>
             <a
               href={GENRANK_PUBLIC_URL}
@@ -630,6 +722,27 @@ export default function App() {
               <ExternalLink className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
             </a>
           </div>
+
+          {/* Compact Real-Data Discovery Summary Strip */}
+          {rayRate && avanteRate && (
+            <div className="inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 border border-[#D9D5CA] bg-[#FFFFFF] px-3 py-1.5 text-[11.5px] text-[#1A1A18] max-w-full">
+              <span className="font-mono tabular-nums whitespace-nowrap">
+                기아 레이 <strong>{rayRate.passPct.toFixed(1)}%</strong> ({rayRate.passed}/{rayRate.total})
+                {' > '}
+                아반떼 CN7 <strong>{avanteRate.passPct.toFixed(1)}%</strong> ({avanteRate.passed}/{avanteRate.total})
+              </span>
+              <span aria-hidden="true" className="text-[#D9D5CA] hidden sm:inline">|</span>
+              <span className="font-mono tabular-nums whitespace-nowrap text-[#A62E22]">
+                기내반입 55×40×20 초과 {cabinCheck.portableExceedCount}/{cabinCheck.portableCount}종
+              </span>
+              <a
+                href="#real-findings"
+                className="text-[11px] font-semibold text-[#1B5E3C] underline underline-offset-2 whitespace-nowrap"
+              >
+                상세 검증 ↓
+              </a>
+            </div>
+          )}
 
           {/* Revisit Rank Diff Banner */}
           {rankDiffCount !== null && carMemory?.lastWeekStart && weekStart && (
@@ -683,6 +796,29 @@ export default function App() {
           onUprightOverrideChange={(val) =>
             setSettings((prev) => ({ ...prev, uprightOverride: val }))
           }
+        />
+
+        {/* LocalStorage Candidate Compare Tray (1-3 items) */}
+        <CompareTray
+          items={savedCandidates}
+          allRows={allEvaluatedRows}
+          carName={activeSpace.name}
+          weekStart={weekStart}
+          onSelectItem={(rowKey) => {
+            setSelectedRowKey(rowKey);
+            const el = document.getElementById('step-3-result');
+            if (el && window.innerWidth < 1024) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }}
+          onRemoveItem={(rowKey) => {
+            setSavedCandidates((prev) => prev.filter((c) => c.rowKey !== rowKey));
+            showToast('후보 비교함에서 제외했습니다.');
+          }}
+          onClearAll={() => {
+            setSavedCandidates([]);
+            showToast('후보 비교함을 비웠습니다.');
+          }}
         />
 
         {/* Desktop 2-col layout keeps STEP 3 Verdict + Blueprints immediately visible above the fold */}
@@ -816,7 +952,7 @@ export default function App() {
                           <div className="text-[11.5px] text-[#63615A] truncate">
                             {row.modelName}
                           </div>
-                          <div className="flex items-center gap-2 text-[10.5px] font-mono tabular-nums text-[#8A8579]">
+                          <div className="flex items-center gap-2 text-[10.5px] font-mono tabular-nums text-[#8A8579] min-w-0">
                             <span className="truncate">
                               {row.dimensions ? formatDims3D(row.dimensions) : STATUS_LABELS.unregistered}
                             </span>
@@ -824,15 +960,24 @@ export default function App() {
                               <span
                                 className={
                                   bestMargin < 0
-                                    ? 'text-[#A62E22] font-semibold shrink-0'
+                                    ? 'text-[#A62E22] font-semibold shrink-0 whitespace-nowrap'
                                     : bestMargin < 5
-                                      ? 'text-[#A35B0E] shrink-0'
-                                      : 'text-[#1B5E3C] shrink-0'
+                                      ? 'text-[#A35B0E] shrink-0 whitespace-nowrap'
+                                      : 'text-[#1B5E3C] shrink-0 whitespace-nowrap'
                                 }
                               >
                                 {formatCm(bestMargin, true)}
                               </span>
                             )}
+                            <a
+                              href={row.genrankUrl || getGenRankCategoryUrl(row.categoryKey)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="font-sans text-[10px] text-[#63615A] hover:text-[#1A1A18] underline underline-offset-2 shrink-0 whitespace-nowrap ml-auto"
+                            >
+                              GenRank
+                            </a>
                           </div>
                         </div>
                         <div className="shrink-0">
@@ -864,9 +1009,31 @@ export default function App() {
               onCopyShareLink={() => void handleCopyShareLink()}
               onActionToast={showToast}
               categoryHint={selectedRow?.categoryHint || ''}
+              nextSchedule={nextSchedule}
+              isCandidateSaved={isCurrentCandidateSaved}
+              onToggleCandidate={handleToggleCandidate}
             />
           </div>
         </div>
+
+        {/* Real Official-Spec Findings: 5-Car Pass Rate Table + Cabin Baggage Check + Featured Swap */}
+        <RealFindingsPanel
+          carPassRates={carPassRates}
+          cabinCheck={cabinCheck}
+          swapExample={swapExample}
+          activeCarId={activeSpace.id}
+          onSelectCar={(carId) => {
+            handleSelectPreset(carId);
+            showToast('선택한 차종으로 판정을 갱신했습니다.');
+          }}
+          onTrySwapExample={(carId, specId) => {
+            handleSelectPreset(carId);
+            setSelectedRowKey(`spec:${specId}`);
+            const el = document.getElementById('step-3-result');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            showToast('대체 모델(부가부 버터플라이 2) 판정을 불러왔습니다.');
+          }}
+        />
 
         {/* GenRank Raw-Text Insights Section (3 factual cards) */}
         <GenRankInsightsPanel
@@ -899,6 +1066,12 @@ export default function App() {
             <a href="/car/avante-cn7" className="underline underline-offset-2 hover:text-[#1A1A18]">
               아반떼 CN7 적재표
             </a>
+            <a href="/car/kia-ray" className="underline underline-offset-2 hover:text-[#1A1A18]">
+              기아 레이 적재표
+            </a>
+            <a href="/car/tesla-model-y" className="underline underline-offset-2 hover:text-[#1A1A18]">
+              테슬라 모델 Y 적재표
+            </a>
             <a href="/car/sorento-mq4" className="underline underline-offset-2 hover:text-[#1A1A18]">
               쏘렌토 MQ4 적재표
             </a>
@@ -907,6 +1080,9 @@ export default function App() {
             </a>
             <a href="/item/stroller-yoyo3" className="underline underline-offset-2 hover:text-[#1A1A18]">
               스토케 요요3
+            </a>
+            <a href="/sitemap.xml" className="underline underline-offset-2 hover:text-[#1A1A18]">
+              sitemap.xml
             </a>
           </div>
         </footer>

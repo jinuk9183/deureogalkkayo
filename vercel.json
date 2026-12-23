@@ -9,6 +9,7 @@
     }
   ],
   "redirects": [
+    { "source": "/car/tesla-model-y", "destination": "/car/tesla-modely", "permanent": true },
     { "source": "/item/stokke-yoyo3", "destination": "/item/stroller-yoyo3", "permanent": true },
     { "source": "/item/stokke-yoyo2", "destination": "/item/stroller-yoyo2", "permanent": true },
     { "source": "/item/bugaboo-dragonfly", "destination": "/item/stroller-dragonfly", "permanent": true },

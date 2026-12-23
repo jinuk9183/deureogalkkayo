@@ -17,12 +17,13 @@ export function ApiNoticeBanner({
   return (
     <div className="border border-[#D9D5CA] bg-[#FAF9F5] px-3.5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
       <div className="space-y-0.5 min-w-0">
-        <div className="text-[11px] font-mono tabular-nums text-[#A35B0E]">
-          {fallbackLabel || UI_MESSAGES.API_ERROR_TITLE}
+        <div className="text-[11px] font-mono tabular-nums text-[#A35B0E] font-semibold">
+          {UI_MESSAGES.API_ERROR_TITLE}
           {error.status > 0 ? ` · HTTP ${error.status}` : ''}
         </div>
         <p className="text-[12px] text-[#63615A] leading-relaxed break-keep">
-          {error.message} {error.hint || UI_MESSAGES.API_ERROR_HINT}
+          {fallbackLabel ? `${fallbackLabel} ` : ''}
+          {error.hint || UI_MESSAGES.API_ERROR_HINT}
         </p>
       </div>
 
