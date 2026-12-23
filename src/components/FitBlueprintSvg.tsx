@@ -113,7 +113,7 @@ function DimTick({ x, y, color = '#63615A' }: { x: number; y: number; color?: st
   );
 }
 
-/** Subtle vehicle REAR VIEW silhouette outer envelope for Drawing A */
+/** Catalog / owner's-manual grade vehicle REAR VIEW silhouette for Drawing A */
 function VehicleRearSilhouette({
   bodyType,
   spaceX,
@@ -133,186 +133,337 @@ function VehicleRearSilhouette({
 }) {
   const isSedan = bodyType === 'sedan';
   const isKei = bodyType === 'kei';
+  const isSuvMpv = bodyType === 'suv_mpv';
 
-  // Side shoulder flare and roof proportions tuned per segment
-  const shoulderPad = isSedan ? 28 : isKei ? 20 : 25;
-  const roofInset = isSedan ? 40 : isKei ? 12 : 18;
-  const roofTopOffset = isSedan ? Math.max(44, spaceH * 0.62) : isKei ? Math.max(38, spaceH * 0.42) : Math.max(40, spaceH * 0.48);
-  const bumperDrop = 20;
-  const tireW = isKei ? 18 : 22;
-  const tireH = 14;
+  // Sculpted proportions per segment
+  const shoulderPad = isSedan ? 34 : isKei ? 26 : 32;
+  const roofInset = isSedan ? 44 : isKei ? 14 : 22;
+  const roofTopOffset = isSedan
+    ? Math.max(48, spaceH * 0.62)
+    : isKei
+      ? Math.max(44, spaceH * 0.44)
+      : Math.max(48, spaceH * 0.50);
+  const bumperDrop = 24;
+  const tireW = isKei ? 20 : 26;
+  const tireH = 15;
   const rearL = spaceX - shoulderPad;
   const rearR = spaceX + spaceW + shoulderPad;
   const sillY = baseY + 5;
   const bumperBottomY = baseY + bumperDrop;
-  const roofY = Math.max(28, spaceY - roofTopOffset);
-  const shoulderY = spaceY + (isSedan ? 4 : 8);
-  const windowTopY = roofY + 8;
+  const groundY = bumperBottomY + tireH - 3;
+  const roofY = Math.max(36, spaceY - roofTopOffset);
+  const shoulderY = spaceY + (isSedan ? 4 : 7);
+  const windowTopY = roofY + 9;
   const windowBottomY = Math.max(windowTopY + 14, spaceY - (isSedan ? 6 : 8));
-  const lampW = isSedan ? 24 : isKei ? 11 : 18;
-  const lampH = isSedan ? 12 : isKei ? 24 : 18;
-  const lampY = spaceY + (isSedan ? 6 : 10);
+  const lampW = isSedan ? 28 : isKei ? 13 : 22;
+  const lampH = isSedan ? 12 : isKei ? 25 : 17;
+  const lampY = spaceY + (isSedan ? 6 : 9);
 
-  // Outer vehicle body outline
+  // Subtle tapered rear quarter-panel curves matching real automotive rear geometry
   const bodyPath = isSedan
-    ? `M ${rearL + 6},${bumperBottomY}
-       L ${rearL},${baseY - 4}
-       Q ${rearL - 2},${shoulderY + 10} ${rearL + 6},${shoulderY}
-       Q ${rearL + 16},${spaceY - 12} ${spaceX + roofInset - 14},${roofY + 4}
-       Q ${centerX},${roofY - 3} ${spaceX + spaceW - roofInset + 14},${roofY + 4}
-       Q ${rearR - 16},${spaceY - 12} ${rearR - 6},${shoulderY}
-       Q ${rearR + 2},${shoulderY + 10} ${rearR},${baseY - 4}
-       L ${rearR - 6},${bumperBottomY}
+    ? `M ${rearL + 10},${bumperBottomY}
+       C ${rearL + 2},${bumperBottomY - 1} ${rearL - 1},${baseY + 8} ${rearL},${baseY - 4}
+       L ${rearL + 2},${shoulderY + 16}
+       Q ${rearL + 3},${shoulderY + 3} ${rearL + 12},${shoulderY - 2}
+       C ${rearL + 24},${spaceY - 14} ${spaceX + roofInset - 18},${roofY + 8} ${spaceX + roofInset - 6},${roofY + 2}
+       Q ${centerX},${roofY - 4} ${spaceX + spaceW - roofInset + 6},${roofY + 2}
+       C ${spaceX + spaceW - roofInset + 18},${roofY + 8} ${rearR - 24},${spaceY - 14} ${rearR - 12},${shoulderY - 2}
+       Q ${rearR - 3},${shoulderY + 3} ${rearR - 2},${shoulderY + 16}
+       L ${rearR},${baseY - 4}
+       C ${rearR + 1},${baseY + 8} ${rearR - 2},${bumperBottomY - 1} ${rearR - 10},${bumperBottomY}
+       Q ${centerX},${bumperBottomY + 2} ${rearL + 10},${bumperBottomY}
        Z`
-    : `M ${rearL + 6},${bumperBottomY}
-       L ${rearL},${baseY - 6}
-       Q ${rearL - 1},${shoulderY + 12} ${rearL + 4},${shoulderY - 6}
-       L ${spaceX + roofInset - 12},${roofY + 6}
-       Q ${centerX},${roofY - 4} ${spaceX + spaceW - roofInset + 12},${roofY + 6}
-       L ${rearR - 4},${shoulderY - 6}
-       Q ${rearR + 1},${shoulderY + 12} ${rearR},${baseY - 6}
-       L ${rearR - 6},${bumperBottomY}
+    : `M ${rearL + 10},${bumperBottomY}
+       C ${rearL + 2},${bumperBottomY - 1} ${rearL - 1},${baseY + 8} ${rearL},${baseY - 6}
+       L ${rearL + 1},${shoulderY + 12}
+       Q ${rearL + 2},${shoulderY - 6} ${rearL + 8},${shoulderY - 14}
+       C ${rearL + 16},${spaceY - 24} ${spaceX + roofInset - 12},${roofY + 6} ${spaceX + roofInset - 4},${roofY + 2}
+       Q ${centerX},${roofY - 4} ${spaceX + spaceW - roofInset + 4},${roofY + 2}
+       C ${spaceX + spaceW - roofInset + 12},${roofY + 6} ${rearR - 16},${spaceY - 24} ${rearR - 8},${shoulderY - 14}
+       Q ${rearR - 2},${shoulderY - 6} ${rearR - 1},${shoulderY + 12}
+       L ${rearR},${baseY - 6}
+       C ${rearR + 1},${baseY + 8} ${rearR - 2},${bumperBottomY - 1} ${rearR - 10},${bumperBottomY}
+       Q ${centerX},${bumperBottomY + 2} ${rearL + 10},${bumperBottomY}
        Z`;
+
+  const glassPath = isSedan
+    ? `M ${spaceX + roofInset + 2},${windowTopY}
+       Q ${centerX},${windowTopY - 2} ${spaceX + spaceW - roofInset - 2},${windowTopY}
+       L ${spaceX + spaceW + 4},${windowBottomY}
+       Q ${centerX},${windowBottomY + 1.5} ${spaceX - 4},${windowBottomY}
+       Z`
+    : `M ${spaceX + roofInset - 1},${windowTopY}
+       Q ${centerX},${windowTopY - 2} ${spaceX + spaceW - roofInset + 1},${windowTopY}
+       C ${spaceX + spaceW + 9},${windowTopY + 8} ${spaceX + spaceW + 12},${windowBottomY - 5} ${spaceX + spaceW + 11},${windowBottomY}
+       Q ${centerX},${windowBottomY + 1.5} ${spaceX - 11},${windowBottomY}
+       C ${spaceX - 12},${windowBottomY - 5} ${spaceX - 9},${windowTopY + 8} ${spaceX + roofInset - 1},${windowTopY}
+       Z`;
+
+  const diffuserW = Math.min(spaceW * 0.72, 176);
 
   return (
     <g fill="none" stroke="#C9C4B8" strokeWidth="1.2">
-      {/* Rear tires resting on ground baseline */}
-      <rect
-        x={rearL + 8}
-        y={bumperBottomY - 3}
-        width={tireW}
-        height={tireH}
-        rx="2"
-        fill="#F4F2EC"
-        stroke="#B8B3A6"
-        strokeWidth="1"
+      {/* Ground contact shadows beneath rear tires */}
+      <ellipse
+        cx={rearL + 10 + tireW / 2}
+        cy={groundY + 0.5}
+        rx={tireW * 0.72}
+        ry={2.8}
+        fill="#E3E0D6"
+        stroke="none"
       />
-      <rect
-        x={rearR - 8 - tireW}
-        y={bumperBottomY - 3}
-        width={tireW}
-        height={tireH}
-        rx="2"
-        fill="#F4F2EC"
-        stroke="#B8B3A6"
-        strokeWidth="1"
+      <ellipse
+        cx={rearR - 10 - tireW / 2}
+        cy={groundY + 0.5}
+        rx={tireW * 0.72}
+        ry={2.8}
+        fill="#E3E0D6"
+        stroke="none"
       />
-      {/* Ground line under tires */}
+      <ellipse
+        cx={centerX}
+        cy={groundY + 0.5}
+        rx={(rearR - rearL) * 0.42}
+        ry={1.8}
+        fill="#ECEAE2"
+        stroke="none"
+      />
+
+      {/* Rear tires with subtle tread lines */}
+      {[rearL + 10, rearR - 10 - tireW].map((tx, idx) => (
+        <g key={idx}>
+          <rect
+            x={tx}
+            y={bumperBottomY - 4}
+            width={tireW}
+            height={tireH + 1}
+            rx="3.5"
+            fill="#EAE7DF"
+            stroke="#9C978B"
+            strokeWidth="1.05"
+          />
+          <line
+            x1={tx + tireW * 0.35}
+            y1={bumperBottomY + 2}
+            x2={tx + tireW * 0.35}
+            y2={groundY - 1}
+            stroke="#C9C4B8"
+            strokeWidth="0.7"
+          />
+          <line
+            x1={tx + tireW * 0.65}
+            y1={bumperBottomY + 2}
+            x2={tx + tireW * 0.65}
+            y2={groundY - 1}
+            stroke="#C9C4B8"
+            strokeWidth="0.7"
+          />
+        </g>
+      ))}
+
+      {/* Ground baseline */}
       <line
-        x1={rearL - 10}
-        y1={bumperBottomY + tireH - 3}
-        x2={rearR + 10}
-        y2={bumperBottomY + tireH - 3}
-        stroke="#D9D5CA"
+        x1={rearL - 12}
+        y1={groundY}
+        x2={rearR + 12}
+        y2={groundY}
+        stroke="#D4D0C5"
         strokeWidth="0.9"
       />
 
+      {/* Roof rails for SUV / MPV */}
+      {isSuvMpv && (
+        <>
+          <path
+            d={`M ${spaceX + roofInset + 6},${roofY + 2} L ${spaceX + roofInset + 10},${roofY - 3.5} L ${spaceX + roofInset + 22},${roofY - 3.5} L ${spaceX + roofInset + 25},${roofY + 0.5}`}
+            fill="#FAF9F5"
+            stroke="#B8B3A6"
+            strokeWidth="1"
+          />
+          <path
+            d={`M ${spaceX + spaceW - roofInset - 6},${roofY + 2} L ${spaceX + spaceW - roofInset - 10},${roofY - 3.5} L ${spaceX + spaceW - roofInset - 22},${roofY - 3.5} L ${spaceX + spaceW - roofInset - 25},${roofY + 0.5}`}
+            fill="#FAF9F5"
+            stroke="#B8B3A6"
+            strokeWidth="1"
+          />
+        </>
+      )}
+
       {/* Main rear body silhouette */}
-      <path d={bodyPath} fill="#FAF9F5" stroke="#C9C4B8" strokeWidth="1.25" />
+      <path d={bodyPath} fill="#FAF9F5" stroke="#B8B3A6" strokeWidth="1.25" />
 
-      {/* Rear glass outline */}
+      {/* Subtle shark-fin antenna */}
       <path
-        d={`M ${spaceX + roofInset - 4},${windowTopY}
-            L ${spaceX + spaceW - roofInset + 4},${windowTopY}
-            L ${spaceX + spaceW + (isSedan ? 4 : 10)},${windowBottomY}
-            L ${spaceX - (isSedan ? 4 : 10)},${windowBottomY}
-            Z`}
-        fill="#FFFFFF"
+        d={`M ${centerX - 4},${roofY - 1} Q ${centerX},${roofY - 9} ${centerX + 4},${roofY - 1}`}
+        fill="#FAF9F5"
         stroke="#C9C4B8"
-        strokeWidth="0.95"
+        strokeWidth="0.9"
       />
 
-      {/* Geometric rear tail-lamp outlines */}
-      <rect
-        x={rearL + 6}
-        y={lampY}
-        width={lampW}
-        height={lampH}
-        rx="1.5"
-        fill="#FFFFFF"
-        stroke="#B8B3A6"
-        strokeWidth="1"
-      />
-      <line
-        x1={rearL + 6}
-        y1={lampY + lampH / 2}
-        x2={rearL + 6 + lampW}
-        y2={lampY + lampH / 2}
-        stroke="#D9D5CA"
-        strokeWidth="0.75"
+      {/* Roof spoiler accent & high-mount stop lamp bar */}
+      <path
+        d={`M ${spaceX + roofInset - 3},${roofY + 5} Q ${centerX},${roofY + 1} ${spaceX + spaceW - roofInset + 3},${roofY + 5}`}
+        stroke="#C9C4B8"
+        strokeWidth="0.9"
       />
       <rect
-        x={rearR - 6 - lampW}
-        y={lampY}
-        width={lampW}
-        height={lampH}
-        rx="1.5"
-        fill="#FFFFFF"
+        x={centerX - 18}
+        y={roofY + 4}
+        width={36}
+        height={2.5}
+        rx="1"
+        fill="#EAE7DF"
         stroke="#B8B3A6"
-        strokeWidth="1"
+        strokeWidth="0.7"
+      />
+
+      {/* Subtle tinted rear windshield glass */}
+      <path d={glassPath} fill="#ECEAE2" stroke="#B8B3A6" strokeWidth="1" />
+      {/* Diagonal glass reflection hints */}
+      <line
+        x1={spaceX + roofInset + 14}
+        y1={windowTopY + 3}
+        x2={spaceX + roofInset + 2}
+        y2={windowBottomY - 3}
+        stroke="#FFFFFF"
+        strokeWidth="1.2"
+        strokeOpacity="0.65"
       />
       <line
-        x1={rearR - 6 - lampW}
-        y1={lampY + lampH / 2}
-        x2={rearR - 6}
-        y2={lampY + lampH / 2}
-        stroke="#D9D5CA"
+        x1={spaceX + roofInset + 21}
+        y1={windowTopY + 3}
+        x2={spaceX + roofInset + 9}
+        y2={windowBottomY - 3}
+        stroke="#FFFFFF"
+        strokeWidth="0.7"
+        strokeOpacity="0.55"
+      />
+      {/* Rear wiper on hatch / SUV / kei */}
+      {!isSedan && (
+        <g stroke="#9C978B" strokeWidth="1" strokeLinecap="round">
+          <circle cx={centerX} cy={windowBottomY - 1.5} r="1.4" fill="#9C978B" />
+          <line x1={centerX} y1={windowBottomY - 1.5} x2={centerX + 20} y2={windowBottomY - 10} />
+        </g>
+      )}
+
+      {/* Tailgate split seam */}
+      <path
+        d={`M ${spaceX - 2},${spaceY - 2} L ${spaceX - 2},${sillY} M ${spaceX + spaceW + 2},${spaceY - 2} L ${spaceX + spaceW + 2},${sillY}`}
+        stroke="#D4D0C5"
         strokeWidth="0.75"
       />
 
-      {/* Tailgate/deck shoulder crease line */}
+      {/* Dual-chamber LED tail-lamps */}
+      {[
+        { x: rearL + 5, innerSide: 'right' as const },
+        { x: rearR - 5 - lampW, innerSide: 'left' as const },
+      ].map(({ x, innerSide }, idx) => (
+        <g key={idx}>
+          <rect
+            x={x}
+            y={lampY}
+            width={lampW}
+            height={lampH}
+            rx="2.5"
+            fill="#FFFFFF"
+            stroke="#9C978B"
+            strokeWidth="1"
+          />
+          <rect
+            x={x + 2}
+            y={lampY + 2}
+            width={lampW - 4}
+            height={Math.max(3, lampH * 0.36)}
+            rx="1"
+            fill="#F4F2EC"
+            stroke="#B8B3A6"
+            strokeWidth="0.65"
+          />
+          <line
+            x1={x + 2.5}
+            y1={lampY + lampH * 0.68}
+            x2={x + lampW - 2.5}
+            y2={lampY + lampH * 0.68}
+            stroke="#B8B3A6"
+            strokeWidth="0.8"
+          />
+          <line
+            x1={innerSide === 'right' ? x + lampW - 5 : x + 5}
+            y1={lampY + 2}
+            x2={innerSide === 'right' ? x + lampW - 5 : x + 5}
+            y2={lampY + lampH - 2}
+            stroke="#D9D5CA"
+            strokeWidth="0.6"
+          />
+        </g>
+      ))}
+
+      {/* Shoulder character line */}
       <line
-        x1={rearL + 6}
+        x1={rearL + 4}
         y1={spaceY + 1}
         x2={spaceX - 2}
         y2={spaceY + 1}
-        stroke="#D9D5CA"
+        stroke="#D4D0C5"
         strokeWidth="0.85"
       />
       <line
         x1={spaceX + spaceW + 2}
         y1={spaceY + 1}
-        x2={rearR - 6}
+        x2={rearR - 4}
         y2={spaceY + 1}
-        stroke="#D9D5CA"
+        stroke="#D4D0C5"
         strokeWidth="0.85"
       />
 
-      {/* Rear bumper lip (loading sill) */}
-      <line
-        x1={rearL + 3}
-        y1={sillY}
-        x2={rearR - 3}
-        y2={sillY}
-        stroke="#B8B3A6"
+      {/* Sculpted rear bumper loading sill */}
+      <path
+        d={`M ${rearL + 2},${sillY} Q ${centerX},${sillY + 1.5} ${rearR - 2},${sillY}`}
+        stroke="#9C978B"
         strokeWidth="1.15"
       />
+
+      {/* License-plate recess frame */}
       <rect
-        x={centerX - 22}
+        x={centerX - 25}
         y={sillY + 4}
-        width={44}
-        height={8}
-        rx="1"
-        fill="none"
-        stroke="#D9D5CA"
-        strokeWidth="0.8"
+        width={50}
+        height={10.5}
+        rx="1.5"
+        fill="#FFFFFF"
+        stroke="#C9C4B8"
+        strokeWidth="0.85"
       />
+      <line x1={centerX - 18} y1={sillY + 9.2} x2={centerX + 18} y2={sillY + 9.2} stroke="#E3E0D6" strokeWidth="0.8" />
+
+      {/* Rear bumper diffuser & side reflectors */}
+      <path
+        d={`M ${centerX - diffuserW / 2},${bumperBottomY}
+            L ${centerX - diffuserW / 2 + 8},${bumperBottomY - 5.5}
+            L ${centerX + diffuserW / 2 - 8},${bumperBottomY - 5.5}
+            L ${centerX + diffuserW / 2},${bumperBottomY}`}
+        fill="#EAE7DF"
+        stroke="#B8B3A6"
+        strokeWidth="0.9"
+      />
+      <rect x={rearL + 10} y={sillY + 9} width={14} height={2.8} rx="1" fill="#EAE7DF" stroke="#B8B3A6" strokeWidth="0.7" />
+      <rect x={rearR - 24} y={sillY + 9} width={14} height={2.8} rx="1" fill="#EAE7DF" stroke="#B8B3A6" strokeWidth="0.7" />
 
       {/* Vertical centerline (CAD 6-3-1-3 dash pattern) */}
       <line
         x1={centerX}
-        y1={roofY - 10}
+        y1={roofY - 12}
         x2={centerX}
-        y2={bumperBottomY + tireH}
+        y2={groundY + 3}
         stroke="#C9C4B8"
-        strokeWidth="0.85"
+        strokeWidth="0.8"
         strokeDasharray="6 3 1 3"
       />
     </g>
   );
 }
 
-/** Realistic trunk TOP VIEW floorplan silhouette for Drawing B */
+/** Refined catalog-grade trunk TOP VIEW floorplan silhouette for Drawing B */
 function VehicleTopViewSilhouette({
   spaceX,
   spaceY,
@@ -330,87 +481,100 @@ function VehicleTopViewSilhouette({
   baseY: number;
   wheelHatchId: string;
 }) {
-  const seatTopY = spaceY - 24;
+  const seatTopY = spaceY - 28;
   const splitX = spaceX + spaceW * 0.6; // 6:4 split seatback
-  const wheelW = Math.min(18, spaceW * 0.12);
-  const wheelH = Math.min(54, spaceH * 0.44);
+  const wheelW = Math.min(20, spaceW * 0.12);
+  const wheelH = Math.min(60, spaceH * 0.46);
   const wheelY = spaceY + spaceH * 0.24;
-  const sideOuter = 20;
+  const sideOuter = 24;
 
-  // 3 headrests positioned across 6:4 seatback
+  // 3 sculpted headrests across 6:4 seatback
   const headrests = [
-    spaceX + spaceW * 0.16,
+    spaceX + spaceW * 0.17,
     spaceX + spaceW * 0.44,
     spaceX + spaceW * 0.80,
   ];
 
   return (
     <g fill="none">
-      {/* Outer quarter-panel body walls */}
+      {/* Curved outer quarter-panel body walls */}
       <path
-        d={`M ${spaceX - sideOuter},${seatTopY + 4}
-            L ${spaceX - sideOuter},${baseY + 10}
-            Q ${spaceX - sideOuter},${baseY + 20} ${spaceX},${baseY + 20}
-            L ${spaceX + spaceW},${baseY + 20}
-            Q ${spaceX + spaceW + sideOuter},${baseY + 20} ${spaceX + spaceW + sideOuter},${baseY + 10}
-            L ${spaceX + spaceW + sideOuter},${seatTopY + 4}`}
+        d={`M ${spaceX - sideOuter},${seatTopY + 8}
+            Q ${spaceX - sideOuter - 2},${spaceY + spaceH * 0.5} ${spaceX - sideOuter},${baseY + 8}
+            Q ${spaceX - sideOuter + 2},${baseY + 23} ${spaceX + 6},${baseY + 23}
+            L ${spaceX + spaceW - 6},${baseY + 23}
+            Q ${spaceX + spaceW + sideOuter - 2},${baseY + 23} ${spaceX + spaceW + sideOuter},${baseY + 8}
+            Q ${spaceX + spaceW + sideOuter + 2},${spaceY + spaceH * 0.5} ${spaceX + spaceW + sideOuter},${seatTopY + 8}`}
         fill="#FAF9F5"
-        stroke="#C9C4B8"
-        strokeWidth="1.2"
+        stroke="#B8B3A6"
+        strokeWidth="1.25"
       />
 
-      {/* 2nd-row seat backrest (6:4 split contour + headrests) */}
-      <rect
-        x={spaceX - 4}
-        y={seatTopY}
-        width={spaceW + 8}
-        height={22}
-        rx="3"
+      {/* Sculpted 2nd-row seat backrest (6:4 split contour) */}
+      <path
+        d={`M ${spaceX - 4},${seatTopY + 5}
+            Q ${spaceX - 4},${seatTopY} ${spaceX + 4},${seatTopY}
+            L ${spaceX + spaceW - 4},${seatTopY}
+            Q ${spaceX + spaceW + 4},${seatTopY} ${spaceX + spaceW + 4},${seatTopY + 5}
+            L ${spaceX + spaceW + 4},${seatTopY + 21}
+            Q ${spaceX + spaceW + 4},${seatTopY + 24} ${spaceX + spaceW - 2},${seatTopY + 24}
+            L ${spaceX + 2},${seatTopY + 24}
+            Q ${spaceX - 4},${seatTopY + 24} ${spaceX - 4},${seatTopY + 21}
+            Z`}
         fill="#F4F2EC"
         stroke="#B8B3A6"
         strokeWidth="1.1"
       />
       {/* 6:4 split seam */}
-      <line x1={splitX} y1={seatTopY} x2={splitX} y2={seatTopY + 22} stroke="#9C978B" strokeWidth="1" />
+      <line x1={splitX} y1={seatTopY} x2={splitX} y2={seatTopY + 24} stroke="#9C978B" strokeWidth="1" />
       <text
-        x={splitX - 3}
-        y={seatTopY + 19}
+        x={splitX - 3.5}
+        y={seatTopY + 20.5}
         textAnchor="end"
-        fontSize="7"
-        fill="#9C978B"
+        fontSize="6.8"
+        fill="#8A8579"
         className="font-mono"
       >
         60
       </text>
       <text
-        x={splitX + 3}
-        y={seatTopY + 19}
+        x={splitX + 3.5}
+        y={seatTopY + 20.5}
         textAnchor="start"
-        fontSize="7"
-        fill="#9C978B"
+        fontSize="6.8"
+        fill="#8A8579"
         className="font-mono"
       >
         40
       </text>
-      {/* Headrests */}
+      {/* Curved headrests with inner cushion stitching */}
       {headrests.map((hx, i) => (
-        <rect
-          key={i}
-          x={hx - 11}
-          y={seatTopY + 2}
-          width={22}
-          height={9}
-          rx="2"
-          fill="#FFFFFF"
-          stroke="#B8B3A6"
-          strokeWidth="0.9"
-        />
+        <g key={i}>
+          <rect
+            x={hx - 12}
+            y={seatTopY + 3}
+            width={24}
+            height={10}
+            rx="4.5"
+            fill="#FFFFFF"
+            stroke="#9C978B"
+            strokeWidth="0.95"
+          />
+          <line
+            x1={hx - 7}
+            y1={seatTopY + 6.5}
+            x2={hx + 7}
+            y2={seatTopY + 6.5}
+            stroke="#E3E0D6"
+            strokeWidth="0.7"
+          />
+        </g>
       ))}
 
-      {/* Clean non-overlapping label ABOVE seat contour with halo */}
+      {/* Clean label ABOVE seat contour with halo */}
       <text
         x={centerX}
-        y={seatTopY - 6}
+        y={seatTopY - 8}
         textAnchor="middle"
         fontSize="9"
         fontWeight="500"
@@ -420,12 +584,11 @@ function VehicleTopViewSilhouette({
         2열 시트 등받이 방향 (6:4 분할)
       </text>
 
-      {/* Rear wheel-well protrusions (subtle diagonal hatch) */}
+      {/* Smoothly rounded rear wheel-well arcs (diagonal hatch) */}
       <path
         d={`M ${spaceX - sideOuter + 2},${wheelY}
-            L ${spaceX + wheelW},${wheelY + 8}
-            L ${spaceX + wheelW},${wheelY + wheelH - 8}
-            L ${spaceX - sideOuter + 2},${wheelY + wheelH}
+            C ${spaceX + wheelW * 0.6},${wheelY + 2} ${spaceX + wheelW},${wheelY + 10} ${spaceX + wheelW},${wheelY + wheelH * 0.5}
+            C ${spaceX + wheelW},${wheelY + wheelH - 10} ${spaceX + wheelW * 0.6},${wheelY + wheelH - 2} ${spaceX - sideOuter + 2},${wheelY + wheelH}
             Z`}
         fill={`url(#${wheelHatchId})`}
         stroke="#B8B3A6"
@@ -433,15 +596,15 @@ function VehicleTopViewSilhouette({
       />
       <path
         d={`M ${spaceX + spaceW + sideOuter - 2},${wheelY}
-            L ${spaceX + spaceW - wheelW},${wheelY + 8}
-            L ${spaceX + spaceW - wheelW},${wheelY + wheelH - 8}
-            L ${spaceX + spaceW + sideOuter - 2},${wheelY + wheelH}
+            C ${spaceX + spaceW - wheelW * 0.6},${wheelY + 2} ${spaceX + spaceW - wheelW},${wheelY + 10} ${spaceX + spaceW - wheelW},${wheelY + wheelH * 0.5}
+            C ${spaceX + spaceW - wheelW},${wheelY + wheelH - 10} ${spaceX + spaceW - wheelW * 0.6},${wheelY + wheelH - 2} ${spaceX + spaceW + sideOuter - 2},${wheelY + wheelH}
             Z`}
         fill={`url(#${wheelHatchId})`}
         stroke="#B8B3A6"
         strokeWidth="0.95"
       />
-      {/* Wheel-well labels centered strictly inside outer body pocket so they never touch dashed border */}
+
+      {/* Wheel-well labels centered inside outer body pocket */}
       <text
         x={spaceX - sideOuter / 2 - 1}
         y={wheelY + wheelH / 2}
@@ -465,24 +628,44 @@ function VehicleTopViewSilhouette({
         휠하우스
       </text>
 
-      {/* Tailgate / rear bumper lip at bottom */}
+      {/* Tailgate hinge direction ticks near upper/rear opening corners */}
+      {[spaceX + 18, spaceX + spaceW - 18].map((hx, idx) => (
+        <g key={idx} stroke="#9C978B" strokeWidth="0.9">
+          <line x1={hx - 4} y1={baseY + 2} x2={hx + 4} y2={baseY + 2} />
+          <path d={`M ${hx - 3},${baseY + 6} L ${hx},${baseY + 9.5} L ${hx + 3},${baseY + 6}`} />
+        </g>
+      ))}
+
+      {/* Sculpted rear bumper arc & corner tail-lamp hints */}
       <path
-        d={`M ${spaceX - 10},${baseY + 2}
-            L ${spaceX + spaceW + 10},${baseY + 2}
-            L ${spaceX + spaceW + 6},${baseY + 12}
-            Q ${centerX},${baseY + 17} ${spaceX - 6},${baseY + 12}
+        d={`M ${spaceX - 14},${baseY + 3}
+            L ${spaceX + spaceW + 14},${baseY + 3}
+            L ${spaceX + spaceW + 9},${baseY + 13}
+            Q ${centerX},${baseY + 21} ${spaceX - 9},${baseY + 13}
             Z`}
         fill="#EAE7DF"
         stroke="#B8B3A6"
         strokeWidth="0.95"
       />
+      <path
+        d={`M ${spaceX - sideOuter + 2},${baseY + 6} Q ${spaceX - 14},${baseY + 16} ${spaceX - 4},${baseY + 18}`}
+        stroke="#9C978B"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <path
+        d={`M ${spaceX + spaceW + sideOuter - 2},${baseY + 6} Q ${spaceX + spaceW + 14},${baseY + 16} ${spaceX + spaceW + 4},${baseY + 18}`}
+        stroke="#9C978B"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
 
       {/* Vertical centerline */}
       <line
         x1={centerX}
-        y1={seatTopY - 1}
+        y1={seatTopY - 2}
         x2={centerX}
-        y2={baseY + 22}
+        y2={baseY + 25}
         stroke="#C9C4B8"
         strokeWidth="0.8"
         strokeDasharray="6 3 1 3"
@@ -502,8 +685,8 @@ export function FitBlueprintSvg({
   const uid = `bp-${orientation.id}-${orientation.verdict}-${space.mode}`;
   const bodyType = classifyCarBody(space);
 
-  const W = 408;
-  const H = 304;
+  const W = 464;
+  const H = 344;
 
   // Generous CAD margins so roof silhouette, tires, 6:4 seats, bumper & dimension ticks never collide
   const front = computeRect(
@@ -513,10 +696,10 @@ export function FitBlueprintSvg({
     orientation.mapped.height,
     W,
     H,
-    78,
-    80,
-    space.mode === 'car' ? 76 : 44,
-    82,
+    96,
+    104,
+    space.mode === 'car' ? 92 : 48,
+    96,
   );
 
   const frontFailW = orientation.openingMargins.w < 0;
@@ -532,10 +715,10 @@ export function FitBlueprintSvg({
     orientation.mapped.depth,
     W,
     H,
-    78,
-    80,
-    space.mode === 'car' ? 68 : 48,
-    84,
+    96,
+    104,
+    space.mode === 'car' ? 84 : 52,
+    98,
   );
 
   const planFailW = orientation.interiorMargins.x < 0;
@@ -544,11 +727,17 @@ export function FitBlueprintSvg({
   const planUsableH = Math.max(0, space.interior.depth - clearanceCm) * plan.scale;
   const planDepthLabelY = Math.min(plan.baseY - 12, plan.spaceY + plan.spaceH / 2);
 
-  const frontMarginX = Math.max(front.spaceX + front.spaceW, front.boxX + front.boxW) + 12;
-  const planMarginX = Math.max(plan.spaceX + plan.spaceW, plan.boxX + plan.boxW) + 12;
+  const frontMarginX =
+    space.mode === 'car'
+      ? Math.max(front.spaceX + front.spaceW + 40, front.boxX + front.boxW + 14)
+      : Math.max(front.spaceX + front.spaceW, front.boxX + front.boxW) + 14;
+  const planMarginX =
+    space.mode === 'car'
+      ? Math.max(plan.spaceX + plan.spaceW + 32, plan.boxX + plan.boxW + 14)
+      : Math.max(plan.spaceX + plan.spaceW, plan.boxX + plan.boxW) + 14;
 
-  const frontDimY = front.baseY + (space.mode === 'car' ? 39 : 26);
-  const planDimY = plan.baseY + (space.mode === 'car' ? 32 : 26);
+  const frontDimY = front.baseY + (space.mode === 'car' ? 48 : 28);
+  const planDimY = plan.baseY + (space.mode === 'car' ? 38 : 28);
 
   const frontLabelText = `${formatCmCompact(orientation.mapped.width)} × ${formatCmCompact(orientation.mapped.height)} cm`;
   const frontNeedsLeader = front.boxW < frontLabelText.length * 6.4 + 10 || front.boxH < 24;

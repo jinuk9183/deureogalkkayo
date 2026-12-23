@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 
 export interface DraftingSelectOption {
@@ -8,6 +8,7 @@ export interface DraftingSelectOption {
   meta?: string;      // e.g. "준중형 세단"
   dims?: string;      // e.g. "103×102×50 cm"
   description?: string;
+  icon?: ReactNode;
 }
 
 interface DraftingSelectProps {
@@ -245,22 +246,23 @@ export function DraftingSelect({
                       isSelected ? 'bg-[#F4F2EC]' : 'bg-[#FFFFFF] hover:bg-[#FAF9F5]'
                     }`}
                   >
-                    <div className="min-w-0 flex items-center gap-2">
+                    <div className="min-w-0 flex items-center gap-2.5">
                       <span className="w-3.5 shrink-0 text-[#1A1A18]">
                         {isSelected && <Check className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />}
                       </span>
+                      {opt.icon && <span className="shrink-0">{opt.icon}</span>}
                       <div className="min-w-0">
-                        <div className="flex items-baseline gap-1.5">
-                          {opt.meta && (
-                            <span className="text-[11px] text-[#63615A] shrink-0">{opt.meta}</span>
-                          )}
+                        <div className="flex items-baseline gap-1.5 min-w-0">
                           <span
                             className={`text-[13px] truncate ${
-                              isSelected ? 'font-bold text-[#1A1A18]' : 'font-normal text-[#1A1A18]'
+                              isSelected ? 'font-bold text-[#1A1A18]' : 'font-medium text-[#1A1A18]'
                             }`}
                           >
                             {opt.label}
                           </span>
+                          {opt.meta && (
+                            <span className="text-[11px] text-[#63615A] shrink-0">{opt.meta}</span>
+                          )}
                         </div>
                         {opt.description && (
                           <div className="text-[11px] text-[#63615A] truncate">{opt.description}</div>
@@ -328,15 +330,13 @@ export function DraftingSelect({
                         isSelected ? 'bg-[#F4F2EC]' : 'bg-[#FFFFFF] active:bg-[#F4F2EC]'
                       }`}
                     >
-                      <div className="min-w-0 flex items-start gap-2.5">
-                        <span className="w-4 pt-0.5 shrink-0 text-[#1A1A18]">
+                      <div className="min-w-0 flex items-center gap-2.5">
+                        <span className="w-4 shrink-0 text-[#1A1A18]">
                           {isSelected && <Check className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />}
                         </span>
+                        {opt.icon && <span className="shrink-0">{opt.icon}</span>}
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-baseline gap-x-1.5">
-                            {opt.meta && (
-                              <span className="text-[11px] text-[#63615A]">{opt.meta}</span>
-                            )}
                             <span
                               className={`text-[14px] ${
                                 isSelected ? 'font-bold text-[#1A1A18]' : 'font-medium text-[#1A1A18]'
@@ -344,6 +344,9 @@ export function DraftingSelect({
                             >
                               {opt.label}
                             </span>
+                            {opt.meta && (
+                              <span className="text-[11px] text-[#63615A]">{opt.meta}</span>
+                            )}
                           </div>
                           {opt.description && (
                             <div className="text-[11px] text-[#63615A] mt-0.5">{opt.description}</div>

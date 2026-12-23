@@ -132,7 +132,8 @@ export function GenRankInsightsPanel({
                         {c.brand} {c.modelName}
                       </div>
                       <div className="font-mono tabular-nums text-[11px] text-[#A62E22] font-semibold">
-                        {c.carName} 기준 {c.limitingFactor} {formatCm(c.openingMarginCm, true)}
+                        {c.carName} 기준 {c.limitingFactor}{' '}
+                        <span className="whitespace-nowrap">{formatCm(c.openingMarginCm, true)}</span>
                       </div>
                       <div className="font-mono tabular-nums text-[11px] text-[#63615A]">
                         공식: {formatDims3D(c.specDims)}

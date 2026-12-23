@@ -683,7 +683,7 @@ export default function App() {
           {/* STEP 2: Pick Object */}
           <section
             id="step-2-object"
-            className="lg:col-span-5 border border-[#D9D5CA] bg-[#FFFFFF] p-3 sm:p-3.5 space-y-2.5 min-w-0"
+            className="lg:col-span-5 lg:sticky lg:top-[60px] lg:self-start border border-[#D9D5CA] bg-[#FFFFFF] p-3 sm:p-3.5 space-y-2.5 min-w-0"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -778,7 +778,7 @@ export default function App() {
                 {UI_MESSAGES.EMPTY_RESULTS}
               </div>
             ) : (
-              <ul className="divide-y divide-[#EAE7DF] border-t border-[#EAE7DF] max-h-[430px] lg:max-h-[640px] overflow-y-auto">
+              <ul className="divide-y divide-[#EAE7DF] border-t border-[#EAE7DF] max-h-[420px] lg:max-h-[calc(100vh-250px)] overflow-y-auto">
                 {filteredRows.map((row) => {
                   const isSelected = selectedRow?.rowKey === row.rowKey;
                   const bestMargin = row.fit.best?.minMargin;

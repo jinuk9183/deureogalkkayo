@@ -49,7 +49,7 @@ export function SpaceSelector({
         segment: p.segment,
         meta: p.group,
         dims: `${p.interior.width}×${p.interior.depth}×${p.interior.height} cm`,
-        description: p.subtitle,
+        icon: <SpaceSilhouetteSvg space={p} compact />,
       })),
     [],
   );
@@ -166,7 +166,7 @@ export function SpaceSelector({
       <DraftingSelect
         id="space-preset-select"
         label="차종 선택"
-        sheetTitle="차종 선택 (22종 참고치 · 실측 권장)"
+        sheetTitle="차종 선택 (22종 · 참고치)"
         value={activeSpace.id}
         options={presetOptions}
         onChange={onSelectPreset}

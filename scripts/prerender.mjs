@@ -135,7 +135,7 @@ function buildInsightsHtml(insights) {
     const c = insights.contradictions[0];
     parts.push(
       `<article><h3>02 · 공식 치수 대조 사례</h3>` +
-        `<p><strong>${escapeHtml(c.brand)} ${escapeHtml(c.modelName)}</strong> — ${escapeHtml(c.carName)} 기준 ${escapeHtml(c.limitingFactor)} ${escapeHtml(formatCm(c.openingMarginCm, true))} (공식: ${escapeHtml(formatDims3D(c.specDims))})</p>` +
+        `<p><strong>${escapeHtml(c.brand)} ${escapeHtml(c.modelName)}</strong> — ${escapeHtml(c.carName)} 기준 ${escapeHtml(c.limitingFactor)} <span style="white-space:nowrap">${escapeHtml(formatCm(c.openingMarginCm, true))}</span> (공식: ${escapeHtml(formatDims3D(c.specDims))})</p>` +
         `<blockquote>"${escapeHtml(c.excerpt)}" — ${escapeHtml(c.aiModel)}</blockquote>` +
         (c.genrankUrl ? `<p><a href="${escapeHtml(c.genrankUrl)}">응답 원문 보기 (GenRank.com)</a></p>` : '') +
         `</article>`,

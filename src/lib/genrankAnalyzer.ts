@@ -141,56 +141,45 @@ function truncateCleanly(text: string, maxLen = 120): string {
   return `${cut.trim()}…`;
 }
 
-function extractMatchingExcerpt(text: string, spec?: ProductDimensionEntry): string {
-  const rawLines = text
+function matchesModelStrictly(sentence: string, spec: ProductDimensionEntry): boolean {
+  const lower = sentence.toLowerCase();
+  if (spec.excludePatterns?.some((ex) => lower.includes(ex.toLowerCase()))) return false;
+  const modelTokens = (spec.modelPatterns || []).map((t) => t.toLowerCase());
+  return modelTokens.some((tok) => lower.includes(tok));
+}
+
+function splitCleanSentences(text: string): string[] {
+  return text
     .split(/\r?\n+/)
     .flatMap((line) => line.split(/(?<=[.!?다요])\s+/))
     .map((s) => stripMarkdown(s))
     .filter((s) => s.length >= 6);
-
-  if (rawLines.length === 0) {
-    return truncateCleanly(stripMarkdown(text));
-  }
-
-  const specTokens = spec
-    ? [
-        ...(spec.brandTokens || [spec.brand]),
-        ...(spec.modelPatterns || []),
-      ].map((t) => t.toLowerCase())
-    : [];
-  const hasSpecMention = (s: string) => {
-    if (specTokens.length === 0) return false;
-    const lower = s.toLowerCase();
-    return specTokens.some((tok) => lower.includes(tok));
-  };
-
-  // Priority: 1) priority keyword + spec mention, 2) compact claim + priority keyword,
-  // 3) any priority keyword (트렁크/컴팩트/접이/폴딩/크기/부피), 4) broader trunk keyword, 5) first sentence
-  const hit =
-    rawLines.find((s) => PRIORITY_EXCERPT_RE.test(s) && hasSpecMention(s)) ||
-    rawLines.find((s) => COMPACT_CLAIM_RE.test(s) && PRIORITY_EXCERPT_RE.test(s)) ||
-    rawLines.find((s) => PRIORITY_EXCERPT_RE.test(s)) ||
-    rawLines.find((s) => COMPACT_CLAIM_RE.test(s) || TRUNK_KEYWORD_RE.test(s)) ||
-    rawLines[0];
-
-  return truncateCleanly(hit, 120);
 }
 
-function matchSpecInText(text: string, specs: ProductDimensionEntry[]): ProductDimensionEntry | null {
-  const lower = text.toLowerCase();
+function findSpecClaimMatches(
+  text: string,
+  specs: ProductDimensionEntry[],
+): Array<{ spec: ProductDimensionEntry; excerpt: string }> {
+  const sentences = splitCleanSentences(text);
+  if (sentences.length === 0) return [];
+
+  const results: Array<{ spec: ProductDimensionEntry; excerpt: string }> = [];
+
+  // Strict match only: the SAME sentence must contain BOTH the exact model token AND a compact/trunk claim.
+  // Never fall back to brand-only matching (prevents attributing e.g. "싸이벡스 오르페오" to "싸이벡스 시로나").
   for (const spec of specs) {
-    if (spec.matchable === false) continue;
-    if (!spec.modelPatterns || spec.modelPatterns.length === 0) continue;
-    if (spec.excludePatterns?.some((ex) => lower.includes(ex.toLowerCase()))) continue;
-    const hasModel = spec.modelPatterns.some((mp) => lower.includes(mp.toLowerCase()));
-    if (!hasModel) continue;
-    const brandTokens = spec.brandTokens?.length ? spec.brandTokens : [spec.brand];
-    const hasBrand = brandTokens.some((bt) => lower.includes(bt.toLowerCase()));
-    if (hasBrand || hasModel) {
-      return spec;
+    if (spec.matchable === false || !spec.modelPatterns?.length) continue;
+    const exactClaim = sentences.find(
+      (s) =>
+        matchesModelStrictly(s, spec) &&
+        (COMPACT_CLAIM_RE.test(s) || PRIORITY_EXCERPT_RE.test(s)),
+    );
+    if (exactClaim) {
+      results.push({ spec, excerpt: truncateCleanly(exactClaim, 120) });
     }
   }
-  return null;
+
+  return results;
 }
 
 /**
@@ -416,29 +405,33 @@ export function analyzeGenRankResponses(
 
     const seenPairs = new Set<string>();
     for (const sample of validSamples) {
-      if (!COMPACT_CLAIM_RE.test(sample.responseText)) continue;
-      const spec = matchSpecInText(sample.responseText, officialSpecs);
-      if (!spec) continue;
-      const fit = evaluateFit(spec.dimensions, referenceCar, { clearanceCm: 3, uprightOnly: false });
-      const best = fit.best;
-      if (!best) continue;
-      if (!best.fitsOpening || fit.verdict === 'no') {
-        const key = `${spec.id}:${sample.slug}`;
-        if (seenPairs.has(key)) continue;
-        seenPairs.add(key);
-        contradictions.push({
-          brand: spec.brand,
-          modelName: spec.modelName,
-          specId: spec.id,
-          specDims: spec.dimensions,
-          carName: referenceCar.name,
-          openingMarginCm: best.minOpeningMargin,
-          limitingFactor: best.limitingFactor,
-          excerpt: extractMatchingExcerpt(sample.responseText, spec),
-          aiModel: sample.model,
-          slug: sample.slug,
-          genrankUrl: sample.genrankUrl,
-        });
+      if (!COMPACT_CLAIM_RE.test(sample.responseText) && !PRIORITY_EXCERPT_RE.test(sample.responseText)) {
+        continue;
+      }
+      const candidates = findSpecClaimMatches(sample.responseText, officialSpecs);
+      for (const { spec, excerpt } of candidates) {
+        const fit = evaluateFit(spec.dimensions, referenceCar, { clearanceCm: 3, uprightOnly: false });
+        const best = fit.best;
+        if (!best) continue;
+        if (!best.fitsOpening || fit.verdict === 'no') {
+          const key = `${spec.id}:${sample.slug}`;
+          if (seenPairs.has(key)) continue;
+          seenPairs.add(key);
+          contradictions.push({
+            brand: spec.brand,
+            modelName: spec.modelName,
+            specId: spec.id,
+            specDims: spec.dimensions,
+            carName: referenceCar.name,
+            openingMarginCm: best.minOpeningMargin,
+            limitingFactor: best.limitingFactor,
+            excerpt,
+            aiModel: sample.model,
+            slug: sample.slug,
+            genrankUrl: sample.genrankUrl,
+          });
+          if (contradictions.length >= 3) break;
+        }
       }
       if (contradictions.length >= 3) break;
     }
