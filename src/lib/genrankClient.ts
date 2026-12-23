@@ -4,9 +4,11 @@ import type {
   GenRankEntityDetail,
   GenRankQuestion,
   GenRankRankingItem,
+  GenRankResponseSample,
 } from '../types/fit.ts';
+import { buildQuestionUrl, extractResponseSamples } from './genrankAnalyzer.ts';
 
-export const GENRANK_PUBLIC_URL = 'https://www.genrank.com';
+export const GENRANK_PUBLIC_URL = 'https://www.genrank.com/ko-kr';
 
 interface ApiEnvelope<T = unknown> {
   ok: boolean;
@@ -111,6 +113,26 @@ async function requestJson(url: string): Promise<FetchResult<unknown>> {
   }
 }
 
+export async function fetchGenRankRuns(): Promise<FetchResult<{ latestWeekStart: string | null }>> {
+  const res = await requestJson('/api/runs');
+  if (!res.ok) return res;
+
+  const rootObj = asObject(res.data);
+  const runs = extractArray(res.data, ['runs', 'items', 'results', 'data']);
+  let latest: string | null = asString(rootObj?.latest_week_start || rootObj?.week_start) || null;
+
+  for (const r of runs) {
+    const obj = asObject(r);
+    if (!obj) continue;
+    const status = asString(obj.status).toLowerCase();
+    if (status && status !== 'completed' && status !== 'done' && status !== 'succeeded') continue;
+    const wk = asString(obj.week_start || obj.weekStart);
+    if (wk && (!latest || wk > latest)) latest = wk;
+  }
+
+  return { ok: true, data: { latestWeekStart: latest } };
+}
+
 export async function fetchGenRankCategories(query: string): Promise<FetchResult<GenRankCategory[]>> {
   const params = new URLSearchParams();
   if (query.trim()) params.set('q', query.trim());
@@ -136,7 +158,7 @@ export async function fetchGenRankCategories(query: string): Promise<FetchResult
       weekStart: asString(obj.week_start || obj.weekStart) || rootWeek || undefined,
       genrankUrl: safeHttpsUrl(
         obj.url || obj.page_url || obj.genrank_url,
-        `${GENRANK_PUBLIC_URL}/ko/categories/${encodeURIComponent(key)}`,
+        `${GENRANK_PUBLIC_URL}/c/${encodeURIComponent(key)}`,
       ),
     });
   }
@@ -146,8 +168,9 @@ export async function fetchGenRankCategories(query: string): Promise<FetchResult
 
 export async function fetchGenRankRankings(
   categoryKey: string,
+  limit = 50,
 ): Promise<FetchResult<{ items: GenRankRankingItem[]; weekStart?: string; categoryUrl: string }>> {
-  const params = new URLSearchParams({ key: categoryKey });
+  const params = new URLSearchParams({ key: categoryKey, limit: String(limit) });
   const res = await requestJson(`/api/rankings?${params.toString()}`);
   if (!res.ok) return res;
 
@@ -160,7 +183,7 @@ export async function fetchGenRankRankings(
   );
   const categoryUrl = safeHttpsUrl(
     rootObj?.url || rootObj?.page_url || rootObj?.genrank_url,
-    `${GENRANK_PUBLIC_URL}/ko/categories/${encodeURIComponent(categoryKey)}`,
+    `${GENRANK_PUBLIC_URL}/c/${encodeURIComponent(categoryKey)}`,
   );
 
   const rawList = extractArray(res.data, ['rankings', 'entities', 'items', 'results', 'brands']);
@@ -170,8 +193,9 @@ export async function fetchGenRankRankings(
     const obj = asObject(raw);
     if (!obj) return;
     const entityObj = asObject(obj.entity);
+    const slug = asString(obj.slug || entityObj?.slug);
     const id = asString(
-      obj.entity_id || obj.entityId || entityObj?.id || obj.id || obj.slug || `row-${index + 1}`,
+      obj.entity_id || obj.entityId || entityObj?.id || obj.id || slug || `row-${index + 1}`,
     );
     const name = asString(
       obj.name || obj.entity_name || obj.brand_name || obj.brand || entityObj?.name || id,
@@ -184,6 +208,7 @@ export async function fetchGenRankRankings(
 
     items.push({
       id,
+      slug: slug || undefined,
       rank,
       name,
       score,
@@ -192,8 +217,8 @@ export async function fetchGenRankRankings(
       weekStart: asString(obj.week_start || obj.weekStart) || rootWeek || undefined,
       genrankUrl: safeHttpsUrl(
         obj.url || obj.page_url || obj.genrank_url || entityObj?.url,
-        id && id !== `row-${index + 1}`
-          ? `${GENRANK_PUBLIC_URL}/ko/entities/${encodeURIComponent(id)}`
+        slug
+          ? `${GENRANK_PUBLIC_URL}/e/${encodeURIComponent(slug)}`
           : categoryUrl,
       ),
       raw: obj,
@@ -212,11 +237,15 @@ export async function fetchGenRankRankings(
   };
 }
 
-export async function fetchGenRankQuestions(categoryKey: string): Promise<FetchResult<GenRankQuestion[]>> {
-  const params = new URLSearchParams({ key: categoryKey });
+export async function fetchGenRankQuestions(
+  categoryKey: string,
+  limit = 50,
+): Promise<FetchResult<GenRankQuestion[]>> {
+  const params = new URLSearchParams({ key: categoryKey, limit: String(limit) });
   const res = await requestJson(`/api/questions?${params.toString()}`);
   if (!res.ok) return res;
 
+  const fallbackCatUrl = `${GENRANK_PUBLIC_URL}/c/${encodeURIComponent(categoryKey)}`;
   const rawList = extractArray(res.data, ['questions', 'prompts', 'items', 'results']);
   const items: GenRankQuestion[] = [];
 
@@ -224,21 +253,49 @@ export async function fetchGenRankQuestions(categoryKey: string): Promise<FetchR
     const obj = asObject(raw);
     if (!obj) {
       if (typeof raw === 'string' && raw.trim()) {
-        items.push({ id: `q-${index + 1}`, text: raw.trim() });
+        items.push({
+          id: `q-${index + 1}`,
+          text: raw.trim(),
+          genrankUrl: fallbackCatUrl,
+        });
       }
       return;
     }
     const text = asString(obj.text || obj.question || obj.prompt || obj.query || obj.title);
     if (!text) return;
+    const slug = asString(obj.slug || obj.question_slug);
     items.push({
-      id: asString(obj.id || obj.question_id || `q-${index + 1}`),
+      id: asString(obj.id || obj.question_id || slug || `q-${index + 1}`),
+      slug: slug || undefined,
       text,
       topic: asString(obj.topic || obj.intent || obj.segment) || undefined,
-      genrankUrl: obj.url ? safeHttpsUrl(obj.url, GENRANK_PUBLIC_URL) : undefined,
+      genrankUrl: safeHttpsUrl(
+        obj.url || obj.page_url,
+        slug ? buildQuestionUrl(slug, fallbackCatUrl) : fallbackCatUrl,
+      ),
     });
   });
 
   return { ok: true, data: items };
+}
+
+export async function fetchGenRankMatrix(
+  categoryKey: string,
+  limit = 50,
+): Promise<FetchResult<unknown>> {
+  const params = new URLSearchParams({ key: categoryKey, limit: String(limit) });
+  return requestJson(`/api/matrix?${params.toString()}`);
+}
+
+export async function fetchGenRankQuestionResults(
+  slugs: string[],
+): Promise<FetchResult<GenRankResponseSample[]>> {
+  const valid = slugs.map((s) => s.trim()).filter(Boolean).slice(0, 50);
+  if (valid.length === 0) return { ok: true, data: [] };
+  const params = new URLSearchParams({ slugs: valid.join(',') });
+  const res = await requestJson(`/api/question-results?${params.toString()}`);
+  if (!res.ok) return res;
+  return { ok: true, data: extractResponseSamples(res.data) };
 }
 
 export async function fetchGenRankEntity(entityId: string): Promise<FetchResult<GenRankEntityDetail>> {
@@ -248,6 +305,7 @@ export async function fetchGenRankEntity(entityId: string): Promise<FetchResult<
 
   const rootObj = asObject(res.data);
   const entityObj = asObject(rootObj?.entity) || rootObj || {};
+  const slug = asString(entityObj.slug);
 
   const aiBreakdown: Array<{ label: string; value: string }> = [];
   const rawModels = entityObj.by_model || entityObj.models || entityObj.ai_mentions || rootObj?.by_model;
@@ -292,7 +350,9 @@ export async function fetchGenRankEntity(entityId: string): Promise<FetchResult<
       citations: citations.slice(0, 6),
       genrankUrl: safeHttpsUrl(
         entityObj.url || entityObj.page_url || entityObj.genrank_url,
-        `${GENRANK_PUBLIC_URL}/ko/entities/${encodeURIComponent(entityId)}`,
+        slug
+          ? `${GENRANK_PUBLIC_URL}/e/${encodeURIComponent(slug)}`
+          : GENRANK_PUBLIC_URL,
       ),
     },
   };

@@ -1,4 +1,5 @@
 import {
+  clampLimit,
   getSingleQueryParam,
   proxyGenRankRequest,
   validatePathSegment,
@@ -20,5 +21,6 @@ export default async function handler(req: ProxyRequest, res: ProxyResponse): Pr
     return;
   }
 
-  await proxyGenRankRequest(req, res, `/categories/${encodeURIComponent(key)}/rankings`, {});
+  const limit = clampLimit(getSingleQueryParam(req.query, 'limit'), 50, 50);
+  await proxyGenRankRequest(req, res, `/categories/${encodeURIComponent(key)}/rankings`, { limit });
 }

@@ -5,8 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import categoriesHandler from './api/categories.ts';
 import entityHandler from './api/entity.ts';
+import matrixHandler from './api/matrix.ts';
+import questionResultsHandler from './api/question-results.ts';
 import questionsHandler from './api/questions.ts';
 import rankingsHandler from './api/rankings.ts';
+import runsHandler from './api/runs.ts';
 import type { ProxyRequest } from './api/_genrank.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -56,6 +59,10 @@ async function startServer(): Promise<void> {
   const host = getCliArg('--host') || process.env.HOST || '0.0.0.0';
   const isProd = process.env.NODE_ENV === 'production';
 
+  app.get('/api/runs', async (req: Request, res: Response) => {
+    await runsHandler({ method: req.method, query: toQueryRecord(req) }, res);
+  });
+
   app.get('/api/categories', async (req: Request, res: Response) => {
     await categoriesHandler({ method: req.method, query: toQueryRecord(req) }, res);
   });
@@ -68,6 +75,14 @@ async function startServer(): Promise<void> {
     await questionsHandler({ method: req.method, query: toQueryRecord(req) }, res);
   });
 
+  app.get('/api/matrix', async (req: Request, res: Response) => {
+    await matrixHandler({ method: req.method, query: toQueryRecord(req) }, res);
+  });
+
+  app.get('/api/question-results', async (req: Request, res: Response) => {
+    await questionResultsHandler({ method: req.method, query: toQueryRecord(req) }, res);
+  });
+
   app.get('/api/entity', async (req: Request, res: Response) => {
     await entityHandler({ method: req.method, query: toQueryRecord(req) }, res);
   });
@@ -78,7 +93,7 @@ async function startServer(): Promise<void> {
       code: 'not_found',
       status: 404,
       message: '존재하지 않는 API 경로입니다.',
-      hint: '지원 경로: /api/categories, /api/rankings, /api/questions, /api/entity',
+      hint: '지원 경로: /api/runs, /api/categories, /api/rankings, /api/questions, /api/matrix, /api/question-results, /api/entity',
     });
   });
 
@@ -90,7 +105,8 @@ async function startServer(): Promise<void> {
         p.startsWith('/.env') ||
         p.startsWith('/.git') ||
         p === '/bun.lock' ||
-        p === '/vercel.json'
+        p === '/vercel.json' ||
+        p.startsWith('/scripts/')
       ) {
         res.status(404).end();
         return;
@@ -110,7 +126,16 @@ async function startServer(): Promise<void> {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir, { index: false, dotfiles: 'deny' }));
-    app.get('*', (_req: Request, res: Response) => {
+    app.get('*', (req: Request, res: Response) => {
+      // Safely check if a prerendered route exists inside distDir
+      const rel = req.path.replace(/^\/+|\/+$/g, '');
+      if (rel && !rel.includes('..')) {
+        const candidate = path.resolve(distDir, rel, 'index.html');
+        if (candidate.startsWith(distDir + path.sep) && fs.existsSync(candidate)) {
+          res.sendFile(candidate);
+          return;
+        }
+      }
       const indexPath = path.join(distDir, 'index.html');
       if (fs.existsSync(indexPath)) {
         res.sendFile(indexPath);

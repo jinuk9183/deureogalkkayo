@@ -312,109 +312,6 @@ function VehicleRearSilhouette({
   );
 }
 
-/** Architectural door frame elevation for Home mode Drawing A */
-function DoorwayElevationSilhouette({
-  spaceX,
-  spaceY,
-  spaceW,
-  spaceH,
-  centerX,
-  baseY,
-  hatchId,
-}: {
-  spaceX: number;
-  spaceY: number;
-  spaceW: number;
-  spaceH: number;
-  centerX: number;
-  baseY: number;
-  hatchId: string;
-}) {
-  const casing = 10;
-  const handleY = Math.min(baseY - 22, spaceY + spaceH * 0.54);
-  const hingeYs = [spaceY + spaceH * 0.16, spaceY + spaceH * 0.5, spaceY + spaceH * 0.84];
-
-  return (
-    <g fill="none">
-      {/* Hatched floor slab beneath threshold */}
-      <rect
-        x={spaceX - 42}
-        y={baseY + 2}
-        width={spaceW + 84}
-        height={11}
-        fill={`url(#${hatchId})`}
-        stroke="#C9C4B8"
-        strokeWidth="0.85"
-      />
-      {/* Floor datum line */}
-      <line
-        x1={spaceX - 46}
-        y1={baseY + 2}
-        x2={spaceX + spaceW + 46}
-        y2={baseY + 2}
-        stroke="#9C978B"
-        strokeWidth="1.2"
-      />
-      {/* Threshold sill */}
-      <rect
-        x={spaceX - casing}
-        y={baseY - 1}
-        width={spaceW + casing * 2}
-        height={3}
-        fill="#EAE7DF"
-        stroke="#B8B3A6"
-        strokeWidth="0.8"
-      />
-      {/* Outer door casing/trim */}
-      <rect
-        x={spaceX - casing}
-        y={spaceY - casing}
-        width={spaceW + casing * 2}
-        height={spaceH + casing}
-        fill="#FAF9F5"
-        stroke="#B8B3A6"
-        strokeWidth="1.2"
-      />
-      {/* Inner door jamb */}
-      <rect
-        x={spaceX - 2}
-        y={spaceY - 2}
-        width={spaceW + 4}
-        height={spaceH + 2}
-        fill="#FFFFFF"
-        stroke="#C9C4B8"
-        strokeWidth="0.9"
-      />
-      {/* Door hinges on left jamb */}
-      {hingeYs.map((hy, i) => (
-        <rect
-          key={i}
-          x={spaceX - 3.5}
-          y={hy - 4}
-          width={3}
-          height={8}
-          fill="#FFFFFF"
-          stroke="#9C978B"
-          strokeWidth="0.9"
-        />
-      ))}
-      {/* Door lever handle on right side */}
-      <circle cx={spaceX + spaceW - 9} cy={handleY} r="2.8" fill="#FFFFFF" stroke="#9C978B" strokeWidth="1" />
-      <line x1={spaceX + spaceW - 9} y1={handleY} x2={spaceX + spaceW - 21} y2={handleY} stroke="#9C978B" strokeWidth="1.35" />
-      {/* Centerline */}
-      <line
-        x1={centerX}
-        y1={spaceY - casing - 8}
-        x2={centerX}
-        y2={baseY + 18}
-        stroke="#C9C4B8"
-        strokeWidth="0.8"
-        strokeDasharray="6 3 1 3"
-      />
-    </g>
-  );
-}
-
 /** Realistic trunk TOP VIEW floorplan silhouette for Drawing B */
 function VehicleTopViewSilhouette({
   spaceX,
@@ -544,25 +441,26 @@ function VehicleTopViewSilhouette({
         stroke="#B8B3A6"
         strokeWidth="0.95"
       />
+      {/* Wheel-well labels centered strictly inside outer body pocket so they never touch dashed border */}
       <text
-        x={spaceX - sideOuter + 9}
+        x={spaceX - sideOuter / 2 - 1}
         y={wheelY + wheelH / 2}
         textAnchor="middle"
-        fontSize="7"
-        fill="#8A8579"
+        fontSize="6.8"
+        fill="#63615A"
         style={HALO_PAPER}
-        transform={`rotate(-90 ${spaceX - sideOuter + 9} ${wheelY + wheelH / 2})`}
+        transform={`rotate(-90 ${spaceX - sideOuter / 2 - 1} ${wheelY + wheelH / 2})`}
       >
         휠하우스
       </text>
       <text
-        x={spaceX + spaceW + sideOuter - 9}
+        x={spaceX + spaceW + sideOuter / 2 + 1}
         y={wheelY + wheelH / 2}
         textAnchor="middle"
-        fontSize="7"
-        fill="#8A8579"
+        fontSize="6.8"
+        fill="#63615A"
         style={HALO_PAPER}
-        transform={`rotate(90 ${spaceX + spaceW + sideOuter - 9} ${wheelY + wheelH / 2})`}
+        transform={`rotate(90 ${spaceX + spaceW + sideOuter / 2 + 1} ${wheelY + wheelH / 2})`}
       >
         휠하우스
       </text>
@@ -589,89 +487,6 @@ function VehicleTopViewSilhouette({
         strokeWidth="0.8"
         strokeDasharray="6 3 1 3"
       />
-    </g>
-  );
-}
-
-/** Architectural floorplan with wall hatch and 90° dashed door swing arc for Home mode Drawing B */
-function HomePlanViewSilhouette({
-  spaceX,
-  spaceY,
-  spaceW,
-  centerX,
-  baseY,
-  wallHatchId,
-}: {
-  spaceX: number;
-  spaceY: number;
-  spaceW: number;
-  centerX: number;
-  baseY: number;
-  wallHatchId: string;
-}) {
-  const wallThickness = 11;
-  const swingRadius = Math.min(spaceW * 0.56, 72);
-
-  return (
-    <g fill="none">
-      {/* Top interior directional label */}
-      <text
-        x={centerX}
-        y={spaceY - 8}
-        textAnchor="middle"
-        fontSize="9"
-        fontWeight="500"
-        fill="#63615A"
-        style={HALO_STYLE}
-      >
-        실내 안쪽 방향
-      </text>
-
-      {/* Left & right hatched masonry walls flanking the doorway */}
-      <rect
-        x={spaceX - 38}
-        y={baseY + 1}
-        width={38}
-        height={wallThickness}
-        fill={`url(#${wallHatchId})`}
-        stroke="#B8B3A6"
-        strokeWidth="0.95"
-      />
-      <rect
-        x={spaceX + spaceW}
-        y={baseY + 1}
-        width={38}
-        height={wallThickness}
-        fill={`url(#${wallHatchId})`}
-        stroke="#B8B3A6"
-        strokeWidth="0.95"
-      />
-
-      {/* 90° dashed door swing arc hinged on bottom-left jamb */}
-      <line
-        x1={spaceX}
-        y1={baseY}
-        x2={spaceX}
-        y2={baseY - swingRadius}
-        stroke="#9C978B"
-        strokeWidth="1.4"
-      />
-      <path
-        d={`M ${spaceX + swingRadius},${baseY} A ${swingRadius} ${swingRadius} 0 0 0 ${spaceX},${baseY - swingRadius}`}
-        fill="none"
-        stroke="#B8B3A6"
-        strokeWidth="0.95"
-        strokeDasharray="4 3"
-      />
-      <text
-        x={spaceX + swingRadius * 0.58}
-        y={baseY - swingRadius * 0.52}
-        fontSize="7.5"
-        fill="#8A8579"
-        style={HALO_STYLE}
-      >
-        90° 개방
-      </text>
     </g>
   );
 }
@@ -765,6 +580,7 @@ export function FitBlueprintSvg({
 
           <svg
             viewBox={`0 0 ${W} ${H}`}
+            data-export-svg="front"
             className="w-full h-auto drafting-grid"
             role="img"
             aria-label={`${space.openingLabel} 정면 도면: 개구부 ${space.opening.width} × ${space.opening.height} cm 대비 제품 ${orientation.mapped.width} × ${orientation.mapped.height} cm`}
@@ -825,28 +641,16 @@ export function FitBlueprintSvg({
               높이 여유 {formatCm(orientation.openingMargins.h, true)}
             </text>
 
-            {/* Realistic outer vehicle rear silhouette OR architectural doorway elevation */}
-            {space.mode === 'car' ? (
-              <VehicleRearSilhouette
-                bodyType={bodyType}
-                spaceX={front.spaceX}
-                spaceY={front.spaceY}
-                spaceW={front.spaceW}
-                spaceH={front.spaceH}
-                centerX={front.centerX}
-                baseY={front.baseY}
-              />
-            ) : (
-              <DoorwayElevationSilhouette
-                spaceX={front.spaceX}
-                spaceY={front.spaceY}
-                spaceW={front.spaceW}
-                spaceH={front.spaceH}
-                centerX={front.centerX}
-                baseY={front.baseY}
-                hatchId={`${uid}-floor-hatch`}
-              />
-            )}
+            {/* Realistic outer vehicle rear silhouette */}
+            <VehicleRearSilhouette
+              bodyType={bodyType}
+              spaceX={front.spaceX}
+              spaceY={front.spaceY}
+              spaceW={front.spaceW}
+              spaceH={front.spaceH}
+              centerX={front.centerX}
+              baseY={front.baseY}
+            />
 
             {/* Opening dashed boundary */}
             <rect
@@ -1105,6 +909,7 @@ export function FitBlueprintSvg({
 
           <svg
             viewBox={`0 0 ${W} ${H}`}
+            data-export-svg="plan"
             className="w-full h-auto drafting-grid"
             role="img"
             aria-label={`내부 평면 도면: 공간 ${space.interior.width} × ${space.interior.depth} cm 대비 제품 ${orientation.mapped.width} × ${orientation.mapped.depth} cm`}
@@ -1165,27 +970,16 @@ export function FitBlueprintSvg({
               길이 여유 {formatCm(orientation.interiorMargins.y, true)}
             </text>
 
-            {/* Realistic trunk TOP VIEW floorplan OR architectural door plan */}
-            {space.mode === 'car' ? (
-              <VehicleTopViewSilhouette
-                spaceX={plan.spaceX}
-                spaceY={plan.spaceY}
-                spaceW={plan.spaceW}
-                spaceH={plan.spaceH}
-                centerX={plan.centerX}
-                baseY={plan.baseY}
-                wheelHatchId={`${uid}-wheel-hatch`}
-              />
-            ) : (
-              <HomePlanViewSilhouette
-                spaceX={plan.spaceX}
-                spaceY={plan.spaceY}
-                spaceW={plan.spaceW}
-                centerX={plan.centerX}
-                baseY={plan.baseY}
-                wallHatchId={`${uid}-wheel-hatch`}
-              />
-            )}
+            {/* Realistic trunk TOP VIEW floorplan */}
+            <VehicleTopViewSilhouette
+              spaceX={plan.spaceX}
+              spaceY={plan.spaceY}
+              spaceW={plan.spaceW}
+              spaceH={plan.spaceH}
+              centerX={plan.centerX}
+              baseY={plan.baseY}
+              wheelHatchId={`${uid}-wheel-hatch`}
+            />
 
             {/* Interior dashed boundary */}
             <rect

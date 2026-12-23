@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "source": "GenRank.com",
+  "language": "ko",
+  "status": "awaiting_key",
+  "week_start": null,
+  "fetched_at": null,
+  "note": "API 키가 설정된 서버·배포 환경에서 실시간 조회 또는 스냅샷 갱신 스크립트로 최신 GenRank v2 원문 데이터를 채웁니다. 임의의 추정 수치는 저장하지 않습니다.",
+  "categories": {
+    "products-baby-strollers": {
+      "key": "products-baby-strollers",
+      "name": "유모차",
+      "week_start": null,
+      "category_url": "https://www.genrank.com/ko-kr/c/products-baby-strollers",
+      "rankings": [],
+      "questions": [],
+      "matrix": null
+    },
+    "products-sports-camping": {
+      "key": "products-sports-camping",
+      "name": "캠핑용품",
+      "week_start": null,
+      "category_url": "https://www.genrank.com/ko-kr/c/products-sports-camping",
+      "rankings": [],
+      "questions": [],
+      "matrix": null
+    }
+  },
+  "insights": {
+    "sample_count": 0,
+    "analyzed_week_start": null,
+    "keyword_match": null,
+    "no_numeric_spec": null,
+    "contradictions": [],
+    "model_variance": []
+  }
+}

@@ -1,532 +1,535 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ChevronRight, ExternalLink, RefreshCw, Ruler, Search, X } from 'lucide-react';
-import {
-  matchProductDimension,
-  PRODUCT_DIMENSIONS,
-  SPACE_PRESETS,
-  STATUS_LABELS,
-} from './data/dimensions.ts';
-import { describeFitResult, evaluateFit, formatCm, formatDims3D } from './lib/fitEngine.ts';
-import {
-  fetchGenRankCategories,
-  fetchGenRankQuestions,
-  fetchGenRankRankings,
-  GENRANK_PUBLIC_URL,
-} from './lib/genrankClient.ts';
-import type {
-  ApiErrorInfo,
-  Dimensions3D,
-  EvaluatedRow,
-  GenRankCategory,
-  GenRankQuestion,
-  GenRankRankingItem,
-  SavedUserSettings,
-  SpaceMode,
-  SpacePreset,
-} from './types/fit.ts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ExternalLink, RefreshCw, Search, X } from 'lucide-react';
+import snapshotRaw from '../data/genrank-snapshot.json';
 import { ApiNoticeBanner } from './components/ApiNoticeBanner.tsx';
 import { ProductThumbnailSvg } from './components/DraftingThumbnails.tsx';
+import { GenRankInsightsPanel } from './components/GenRankInsightsPanel.tsx';
 import { SpaceSelector } from './components/SpaceSelector.tsx';
 import { Step3ResultPanel } from './components/Step3ResultPanel.tsx';
 import { VerdictTag } from './components/VerdictTag.tsx';
+import {
+  matchProductDimension,
+  PRODUCT_DIMENSIONS,
+  QUICK_CATEGORIES,
+  SPACE_PRESETS,
+  STATUS_LABELS,
+} from './data/dimensions.ts';
+import {
+  evaluateFit,
+  formatCm,
+  formatDims3D,
+  sortEvaluatedRows,
+} from './lib/fitEngine.ts';
+import { analyzeGenRankResponses } from './lib/genrankAnalyzer.ts';
+import {
+  fetchGenRankMatrix,
+  fetchGenRankQuestionResults,
+  fetchGenRankQuestions,
+  fetchGenRankRankings,
+  fetchGenRankRuns,
+  GENRANK_PUBLIC_URL,
+} from './lib/genrankClient.ts';
+import { UI_MESSAGES } from './lib/messages.ts';
+import type {
+  ApiErrorInfo,
+  CarMemoryState,
+  Dimensions3D,
+  EvaluatedRow,
+  GenRankInsights,
+  GenRankQuestion,
+  GenRankRankingItem,
+  GenRankSnapshot,
+  SavedUserSettings,
+  SpacePreset,
+} from './types/fit.ts';
 
-const STORAGE_KEY = 'fitcheck_kr_settings_v1';
-const DIRECT_MEASURE_KEY = 'direct:custom-box';
+const SETTINGS_KEY = 'fitcheck_car_settings_v1';
+const CAR_MEMORY_KEY = 'fitcheck_car_memory_v1';
+const DEFAULT_CAR_ID = 'avante-cn7';
+const DEFAULT_SPEC_ID = 'stroller-dragonfly';
+const CORE_CATEGORIES: Array<{ key: string; name: string }> = [
+  { key: 'products-baby-strollers', name: '유모차' },
+  { key: 'products-sports-camping', name: '캠핑용품' },
+];
 
-interface ItemFilterChip {
-  id: string;
-  label: string;
-  categoryKey?: string;
-  matchKeywords: string[];
-  searchQuery: string;
-}
+type SortMode = 'measured' | 'all' | 'original';
 
-const MODE_CHIPS: Record<SpaceMode, ItemFilterChip[]> = {
-  car: [
-    { id: 'all', label: '전체', matchKeywords: [], searchQuery: '' },
-    { id: 'stroller', label: '유모차', categoryKey: 'products-baby-strollers', matchKeywords: ['유모차', 'stroller', '요요', 'yoyo', '부가부', 'bugaboo', '프리암', 'priam', '에어', 'joolz', '스토케', 'stokke', '싸이벡스'], searchQuery: '유모차' },
-    { id: 'carseat', label: '카시트', categoryKey: 'products-baby-strollers', matchKeywords: ['카시트', 'carseat', 'isofix', 'solution', 'sirona', '조이', '아이스핀', '브라이택스', '순성'], searchQuery: '카시트' },
-    { id: 'luggage', label: '캐리어', categoryKey: 'products-fashion-luggage', matchKeywords: ['캐리어', 'luggage', '리모와', 'rimowa', '샘소나이트', 'samsonite', '투미', 'tumi'], searchQuery: '여행 캐리어' },
-    { id: 'camping', label: '캠핑', categoryKey: 'products-sports-camping', matchKeywords: ['캠핑', 'camping', '헬리녹스', 'helinox', '스노우피크', 'snow peak', '예티', 'yeti', '체어', '테이블', '텐트', '쿨러', 'igt'], searchQuery: '캠핑용품' },
-    { id: 'golf', label: '골프백', matchKeywords: ['골프', 'golf', '캐디백', '타이틀리스트', '캘러웨이', '테일러메이드'], searchQuery: '골프백' },
-  ],
-  home: [
-    { id: 'all', label: '전체', matchKeywords: [], searchQuery: '' },
-    { id: 'fridge', label: '냉장고', categoryKey: 'products-home-appliances-major', matchKeywords: ['냉장고', 'fridge', '오브제', '비스포크', 't876', 'm626'], searchQuery: '냉장고' },
-    { id: 'washer', label: '세탁기', categoryKey: 'products-home-appliances-major', matchKeywords: ['세탁', '건조', '워시타워', 'washer', '트롬', '그랑데'], searchQuery: '세탁기' },
-    { id: 'tv', label: 'TV', categoryKey: 'products-electronics-tvs', matchKeywords: ['tv', 'oled', 'qled', 'qn65', 'qn75', '티비'], searchQuery: 'TV' },
-    { id: 'robovac', label: '로봇청소기', categoryKey: 'products-home-vacuums', matchKeywords: ['로봇청소기', '청소기', '로보락', 'roborock', '드리미', '에코백스', 's8'], searchQuery: '로봇청소기' },
-  ],
-};
-
-type ListViewMode = 'verified' | 'all' | 'rank';
+const INITIAL_SNAPSHOT = snapshotRaw as unknown as GenRankSnapshot;
 
 const DEFAULT_SETTINGS: SavedUserSettings = {
-  mode: 'car',
-  carPresetId: 'avante-cn7',
-  homePresetId: 'apt-door-82',
-  customSpaces: { car: null, home: null },
+  carPresetId: DEFAULT_CAR_ID,
+  customCar: null,
   clearanceCm: 3,
   uprightOverride: null,
   productOverrides: {},
 };
 
-function loadSavedSettings(): SavedUserSettings {
+function loadSettings(): SavedUserSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<SavedUserSettings>;
+    const validCar = SPACE_PRESETS.some((p) => p.id === parsed.carPresetId);
     return {
-      mode: parsed.mode === 'home' ? 'home' : 'car',
-      carPresetId: typeof parsed.carPresetId === 'string' ? parsed.carPresetId : DEFAULT_SETTINGS.carPresetId,
-      homePresetId: typeof parsed.homePresetId === 'string' ? parsed.homePresetId : DEFAULT_SETTINGS.homePresetId,
-      customSpaces: {
-        car: parsed.customSpaces?.car ?? null,
-        home: parsed.customSpaces?.home ?? null,
-      },
-      clearanceCm:
-        typeof parsed.clearanceCm === 'number' && Number.isFinite(parsed.clearanceCm)
-          ? Math.max(0, Math.min(20, parsed.clearanceCm))
-          : 3,
-      uprightOverride:
-        parsed.uprightOverride === true || parsed.uprightOverride === false
-          ? parsed.uprightOverride
-          : null,
-      productOverrides:
-        parsed.productOverrides && typeof parsed.productOverrides === 'object'
-          ? parsed.productOverrides
-          : {},
+      carPresetId: validCar && parsed.carPresetId ? parsed.carPresetId : DEFAULT_CAR_ID,
+      customCar: parsed.customCar && parsed.customCar.interior && parsed.customCar.opening ? parsed.customCar : null,
+      clearanceCm: typeof parsed.clearanceCm === 'number' && Number.isFinite(parsed.clearanceCm)
+        ? Math.max(0, Math.min(20, parsed.clearanceCm))
+        : 3,
+      uprightOverride: typeof parsed.uprightOverride === 'boolean' ? parsed.uprightOverride : null,
+      productOverrides: parsed.productOverrides && typeof parsed.productOverrides === 'object'
+        ? parsed.productOverrides
+        : {},
     };
   } catch {
     return DEFAULT_SETTINGS;
   }
 }
 
-function readInitialQueryParams() {
-  if (typeof window === 'undefined') {
-    return { mode: null, spaceId: null, cat: '', key: '', clearance: null };
+function loadCarMemory(): CarMemoryState | null {
+  try {
+    const raw = window.localStorage.getItem(CAR_MEMORY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CarMemoryState;
+    if (!parsed || typeof parsed.carId !== 'string') return null;
+    return parsed;
+  } catch {
+    return null;
   }
-  const sp = new URLSearchParams(window.location.search);
-  const modeParam = sp.get('mode');
-  const carParam = sp.get('car') || sp.get('space');
-  const catParam = sp.get('cat') || '';
-  const keyParam = sp.get('key') || '';
-  const clrParam = sp.get('clearance');
-
-  return {
-    mode: modeParam === 'home' ? ('home' as SpaceMode) : modeParam === 'car' ? ('car' as SpaceMode) : null,
-    spaceId: carParam,
-    cat: catParam,
-    key: keyParam,
-    clearance:
-      clrParam !== null && Number.isFinite(Number(clrParam))
-        ? Math.max(0, Math.min(20, Number(clrParam)))
-        : null,
-  };
 }
 
-function verdictOrder(verdict: EvaluatedRow['fit']['verdict']): number {
-  if (verdict === 'ok') return 0;
-  if (verdict === 'tight') return 1;
-  if (verdict === 'no') return 2;
-  return 3;
+function parseRouteHints(): { carSlug: string | null; itemSlug: string | null } {
+  const path = window.location.pathname;
+  const params = new URLSearchParams(window.location.search);
+  let carSlug: string | null = params.get('car');
+  let itemSlug: string | null = params.get('item');
+
+  const carMatch = path.match(/^\/car\/([^/?#]+)/);
+  if (carMatch) carSlug = decodeURIComponent(carMatch[1]);
+  const itemMatch = path.match(/^\/item\/([^/?#]+)/);
+  if (itemMatch) itemSlug = decodeURIComponent(itemMatch[1]);
+
+  if (carSlug && !SPACE_PRESETS.some((c) => c.id === carSlug)) {
+    carSlug = null;
+  }
+  if (itemSlug && !PRODUCT_DIMENSIONS.some((d) => d.id === itemSlug)) {
+    itemSlug = null;
+  }
+  return { carSlug, itemSlug };
 }
 
-function inferCategoryMode(categoryHint: string): SpaceMode {
-  const h = categoryHint.toLowerCase();
-  if (h.includes('냉장고') || h.includes('세탁') || h.includes('tv') || h.includes('로봇청소기') || h.includes('청소기')) {
-    return 'home';
-  }
-  return 'car';
+function normalizeCategoryKey(hint: string): string {
+  if (hint.includes('캠핑')) return '캠핑';
+  if (hint.includes('카시트')) return '카시트';
+  if (hint.includes('골프')) return '골프백';
+  if (hint.includes('캐리어')) return '캐리어';
+  return '유모차';
 }
 
 export default function App() {
+  const initialRoute = useMemo(() => parseRouteHints(), []);
   const [settings, setSettings] = useState<SavedUserSettings>(() => {
-    const saved = loadSavedSettings();
-    const qp = readInitialQueryParams();
-    const mode = qp.mode ?? saved.mode;
-    const validPreset = qp.spaceId ? SPACE_PRESETS.find((p) => p.id === qp.spaceId) : undefined;
-    return {
-      ...saved,
-      mode: validPreset ? validPreset.mode : mode,
-      carPresetId: validPreset && validPreset.mode === 'car' ? validPreset.id : saved.carPresetId,
-      homePresetId: validPreset && validPreset.mode === 'home' ? validPreset.id : saved.homePresetId,
-      clearanceCm: qp.clearance ?? saved.clearanceCm,
-    };
+    const base = loadSettings();
+    const memory = loadCarMemory();
+    if (initialRoute.carSlug) {
+      return { ...base, carPresetId: initialRoute.carSlug, customCar: null };
+    }
+    if (memory && SPACE_PRESETS.some((c) => c.id === memory.carId)) {
+      return { ...base, carPresetId: memory.carId };
+    }
+    return base;
   });
 
-  const [itemSearch, setItemSearch] = useState<string>(() => readInitialQueryParams().cat || '');
-  const [activeChipId, setActiveChipId] = useState<string>('all');
-  const [listViewMode, setListViewMode] = useState<ListViewMode>('verified');
+  const [carMemory, setCarMemory] = useState<CarMemoryState | null>(() => loadCarMemory());
+  const [activeCategoryChip, setActiveCategoryChip] = useState<string>('전체');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [sortMode, setSortMode] = useState<SortMode>('measured');
+  const [selectedRowKey, setSelectedRowKey] = useState<string>(
+    initialRoute.itemSlug ? `spec:${initialRoute.itemSlug}` : `spec:${DEFAULT_SPEC_ID}`,
+  );
+  const [toast, setToast] = useState<string | null>(null);
 
-  const [selectedCategory, setSelectedCategory] = useState<GenRankCategory | null>(null);
-  const [rankings, setRankings] = useState<GenRankRankingItem[]>([]);
-  const [rankingWeekStart, setRankingWeekStart] = useState<string | undefined>(undefined);
-  const [rankingCategoryUrl, setRankingCategoryUrl] = useState<string>(GENRANK_PUBLIC_URL);
-  const [questions, setQuestions] = useState<GenRankQuestion[]>([]);
+  // GenRank v2 live state + honest snapshot fallback
+  const [rankingsByCat, setRankingsByCat] = useState<Record<string, GenRankRankingItem[]>>(() => {
+    const out: Record<string, GenRankRankingItem[]> = {};
+    for (const cat of CORE_CATEGORIES) {
+      out[cat.key] = INITIAL_SNAPSHOT.categories[cat.key]?.rankings || [];
+    }
+    return out;
+  });
+  const [questionsByCat, setQuestionsByCat] = useState<Record<string, GenRankQuestion[]>>(() => {
+    const out: Record<string, GenRankQuestion[]> = {};
+    for (const cat of CORE_CATEGORIES) {
+      out[cat.key] = INITIAL_SNAPSHOT.categories[cat.key]?.questions || [];
+    }
+    return out;
+  });
+  const [insights, setInsights] = useState<GenRankInsights>(INITIAL_SNAPSHOT.insights);
+  const [weekStart, setWeekStart] = useState<string | null>(INITIAL_SNAPSHOT.week_start);
+  const [isLiveLoaded, setIsLiveLoaded] = useState<boolean>(false);
+  const [isFallbackSnapshot, setIsFallbackSnapshot] = useState<boolean>(
+    INITIAL_SNAPSHOT.status === 'live',
+  );
+  const [apiLoading, setApiLoading] = useState<boolean>(true);
+  const [slowLoading, setSlowLoading] = useState<boolean>(false);
   const [apiError, setApiError] = useState<ApiErrorInfo | null>(null);
-  const [loadingRankings, setLoadingRankings] = useState(false);
+  const [rankDiffCount, setRankDiffCount] = useState<number | null>(null);
 
-  const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null);
-  const [copyToast, setCopyToast] = useState<string>('');
+  const toastTimerRef = useRef<number | null>(null);
+  const loadingTimerRef = useRef<number | null>(null);
+  const referenceCar = useMemo(
+    () => SPACE_PRESETS.find((c) => c.id === DEFAULT_CAR_ID) || SPACE_PRESETS[0],
+    [],
+  );
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch {
-      // Ignore quota errors
+      // Ignore storage quota errors cleanly
     }
   }, [settings]);
 
   const activeSpace: SpacePreset = useMemo(() => {
-    const custom = settings.customSpaces[settings.mode];
-    if (custom) return custom;
-    const presetId = settings.mode === 'car' ? settings.carPresetId : settings.homePresetId;
-    return (
-      SPACE_PRESETS.find((p) => p.id === presetId && p.mode === settings.mode) ??
-      SPACE_PRESETS.find((p) => p.mode === settings.mode)!
-    );
-  }, [settings]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams();
-    params.set('mode', settings.mode);
-    params.set('car', activeSpace.id);
-    if (itemSearch.trim()) params.set('cat', itemSearch.trim());
-    if (selectedCategory?.key) params.set('key', selectedCategory.key);
-    if (settings.clearanceCm !== 3) params.set('clearance', String(settings.clearanceCm));
-    const nextUrl = `${window.location.pathname}?${params.toString()}`;
-    window.history.replaceState(null, '', nextUrl);
-  }, [settings.mode, activeSpace.id, itemSearch, selectedCategory?.key, settings.clearanceCm]);
-
-  const loadRankingsByKey = useCallback(async (category: GenRankCategory) => {
-    setSelectedCategory(category);
-    setLoadingRankings(true);
-    setApiError(null);
-
-    const [rankRes, qRes] = await Promise.all([
-      fetchGenRankRankings(category.key),
-      fetchGenRankQuestions(category.key),
-    ]);
-
-    setLoadingRankings(false);
-
-    if (!rankRes.ok) {
-      setRankings([]);
-      setQuestions([]);
-      setApiError(rankRes.error);
-      return;
+    if (settings.customCar && settings.customCar.id === settings.carPresetId) {
+      return settings.customCar;
     }
+    return SPACE_PRESETS.find((p) => p.id === settings.carPresetId) || SPACE_PRESETS[0];
+  }, [settings.carPresetId, settings.customCar]);
 
-    setRankings(rankRes.data.items);
-    setRankingWeekStart(rankRes.data.weekStart || category.weekStart);
-    setRankingCategoryUrl(rankRes.data.categoryUrl || category.genrankUrl);
-    setQuestions(qRes.ok ? qRes.data : []);
-  }, []);
-
-  const searchAndLoadCategory = useCallback(
-    async (query: string) => {
-      if (!query.trim()) return;
-      setLoadingRankings(true);
-      setApiError(null);
-      const res = await fetchGenRankCategories(query.trim());
-      if (!res.ok) {
-        setLoadingRankings(false);
-        setApiError(res.error);
+  // Compute rank diffs when revisiting with a newer week_start
+  const computeRankDiff = useCallback(
+    (
+      nextWeekStart: string | null,
+      nextRankings: Record<string, GenRankRankingItem[]>,
+    ) => {
+      const mem = loadCarMemory();
+      if (!mem || !mem.lastWeekStart || !nextWeekStart || mem.lastWeekStart === nextWeekStart) {
+        setRankDiffCount(null);
         return;
       }
-      if (res.data.length === 0) {
-        setLoadingRankings(false);
-        return;
-      }
-      await loadRankingsByKey(res.data[0]);
-    },
-    [loadRankingsByKey],
-  );
-
-  // Load initial GenRank category rankings silently on first visit
-  useEffect(() => {
-    const qp = readInitialQueryParams();
-    if (qp.key) {
-      loadRankingsByKey({
-        key: qp.key,
-        name: qp.cat || qp.key,
-        genrankUrl: `${GENRANK_PUBLIC_URL}/ko/categories/${encodeURIComponent(qp.key)}`,
-      });
-    } else {
-      const initialKey =
-        (qp.mode ?? settings.mode) === 'home'
-          ? 'products-electronics-tvs'
-          : 'products-baby-strollers';
-      const initialLabel =
-        (qp.mode ?? settings.mode) === 'home' ? 'TV' : '유모차';
-      loadRankingsByKey({
-        key: initialKey,
-        name: initialLabel,
-        genrankUrl: `${GENRANK_PUBLIC_URL}/ko/categories/${encodeURIComponent(initialKey)}`,
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleModeChange = (nextMode: SpaceMode) => {
-    if (nextMode === settings.mode) return;
-    setSettings((prev) => ({ ...prev, mode: nextMode }));
-    setActiveChipId('all');
-    setItemSearch('');
-    setSelectedRowKey(null);
-    const defaultKey = nextMode === 'home' ? 'products-electronics-tvs' : 'products-baby-strollers';
-    const defaultName = nextMode === 'home' ? 'TV' : '유모차';
-    loadRankingsByKey({
-      key: defaultKey,
-      name: defaultName,
-      genrankUrl: `${GENRANK_PUBLIC_URL}/ko/categories/${encodeURIComponent(defaultKey)}`,
-    });
-  };
-
-  const handleChipSelect = (chip: ItemFilterChip) => {
-    setActiveChipId(chip.id);
-    if (chip.id === 'all') return;
-    if (chip.categoryKey && selectedCategory?.key !== chip.categoryKey) {
-      loadRankingsByKey({
-        key: chip.categoryKey,
-        name: chip.label,
-        genrankUrl: `${GENRANK_PUBLIC_URL}/ko/categories/${encodeURIComponent(chip.categoryKey)}`,
-      });
-    } else if (!chip.categoryKey && chip.searchQuery) {
-      searchAndLoadCategory(chip.searchQuery);
-    }
-  };
-
-  const handleCopyShareLink = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopyToast('결과 링크를 복사했습니다.');
-    } catch {
-      setCopyToast('주소창의 주소를 복사해 공유하세요.');
-    }
-    setTimeout(() => setCopyToast(''), 2600);
-  };
-
-  // Build unified item list: live GenRank rankings + verified catalog products (never inventing fake specs)
-  const { allRows, directMeasureRow } = useMemo(() => {
-    const catHint = selectedCategory?.name || '';
-    const genRankRows: EvaluatedRow[] = rankings.map((item) => {
-      const rowKey = `gr:${selectedCategory?.key || 'cat'}:${item.id}`;
-      const override = settings.productOverrides[rowKey];
-      const matched = override ? null : matchProductDimension(item.name, catHint);
-
-      const dimensions = override ? override.dimensions : matched ? matched.dimensions : null;
-      const modelName = override ? override.modelName : matched ? matched.modelName : '치수 미등록';
-      const defaultUprightOnly = override
-        ? override.uprightOnly
-        : matched
-          ? matched.defaultUprightOnly
-          : false;
-      const uprightOnly =
-        settings.uprightOverride !== null ? settings.uprightOverride : defaultUprightOnly;
-
-      const fit = evaluateFit(dimensions, activeSpace, {
-        clearanceCm: settings.clearanceCm,
-        uprightOnly,
-      });
-
-      return {
-        rowKey,
-        rank: item.rank,
-        brand: item.name,
-        entityId: item.id,
-        weekStart: item.weekStart || rankingWeekStart,
-        score: item.score,
-        mentionShare: item.mentionShare,
-        genrankUrl: item.genrankUrl || rankingCategoryUrl,
-        isGenRank: true,
-        modelName,
-        dimensions,
-        defaultUprightOnly,
-        measureNote: override
-          ? '사용자 직접 입력'
-          : matched
-            ? matched.measureNote
-            : '대표 모델 치수 미등록',
-        source: override
-          ? '사용자 직접 입력 (이 브라우저에 저장)'
-          : matched
-            ? matched.source
-            : '대표 모델 치수 미등록',
-        sourceUrl: matched?.sourceUrl,
-        status: override ? 'measured' : matched ? matched.status : 'unregistered',
-        isUserOverride: Boolean(override),
-        fit,
-      };
-    });
-
-    // Collect IDs of catalog entries already matched in GenRank rankings so we don't duplicate them
-    const matchedCatalogKeys = new Set<string>();
-    for (const r of genRankRows) {
-      if (r.modelName && r.modelName !== '치수 미등록') {
-        matchedCatalogKeys.add(r.modelName.toLowerCase());
-      }
-    }
-
-    const catalogRows: EvaluatedRow[] = PRODUCT_DIMENSIONS.filter(
-      (entry) =>
-        inferCategoryMode(entry.categoryHint) === settings.mode &&
-        !matchedCatalogKeys.has(entry.modelName.toLowerCase()),
-    ).map((entry, idx) => {
-      const rowKey = `cat:${entry.id}`;
-      const override = settings.productOverrides[rowKey];
-      const dimensions = override ? override.dimensions : entry.dimensions;
-      const modelName = override ? override.modelName : entry.modelName;
-      const defaultUprightOnly = override ? override.uprightOnly : entry.defaultUprightOnly;
-      const uprightOnly =
-        settings.uprightOverride !== null ? settings.uprightOverride : defaultUprightOnly;
-
-      const fit = evaluateFit(dimensions, activeSpace, {
-        clearanceCm: settings.clearanceCm,
-        uprightOnly,
-      });
-
-      return {
-        rowKey,
-        rank: idx + 1,
-        brand: entry.brand,
-        isGenRank: false,
-        modelName,
-        dimensions,
-        defaultUprightOnly,
-        measureNote: override ? '사용자 직접 입력' : entry.measureNote,
-        source: override ? '사용자 직접 입력 (이 브라우저에 저장)' : entry.source,
-        sourceUrl: override ? undefined : entry.sourceUrl,
-        status: override ? 'measured' : entry.status,
-        isUserOverride: Boolean(override),
-        fit,
-      };
-    });
-
-    // Dedicated direct-measure row stored in browser overrides
-    const directOverride = settings.productOverrides[DIRECT_MEASURE_KEY];
-    const directDims: Dimensions3D | null = directOverride ? directOverride.dimensions : null;
-    const directUpright =
-      settings.uprightOverride !== null
-        ? settings.uprightOverride
-        : directOverride
-          ? directOverride.uprightOnly
-          : false;
-    const directRow: EvaluatedRow = {
-      rowKey: DIRECT_MEASURE_KEY,
-      rank: 0,
-      brand: '직접 입력한 물건',
-      isGenRank: false,
-      modelName: directOverride ? directOverride.modelName : '치수 미등록',
-      dimensions: directDims,
-      defaultUprightOnly: directOverride ? directOverride.uprightOnly : false,
-      measureNote: '사용자 직접 입력',
-      source: '사용자 직접 입력 (이 브라우저에 저장)',
-      status: directOverride ? 'measured' : 'unregistered',
-      isUserOverride: Boolean(directOverride),
-      fit: evaluateFit(directDims, activeSpace, {
-        clearanceCm: settings.clearanceCm,
-        uprightOnly: directUpright,
-      }),
-    };
-
-    return {
-      allRows: [...genRankRows, ...catalogRows],
-      directMeasureRow: directRow,
-    };
-  }, [
-    rankings,
-    selectedCategory,
-    settings.mode,
-    settings.productOverrides,
-    settings.uprightOverride,
-    settings.clearanceCm,
-    activeSpace,
-    rankingWeekStart,
-    rankingCategoryUrl,
-  ]);
-
-  const activeChips = MODE_CHIPS[settings.mode];
-  const activeChip = activeChips.find((c) => c.id === activeChipId) ?? activeChips[0];
-
-  const filteredRows = useMemo(() => {
-    const q = itemSearch.trim().toLowerCase();
-
-    let rows = allRows.filter((r) => {
-      // Chip filter
-      if (activeChip && activeChip.id !== 'all') {
-        const hay = `${r.brand} ${r.modelName} ${r.measureNote}`.toLowerCase();
-        // Keep GenRank rows if the chip matches the loaded category, otherwise match keywords
-        const inLoadedCat = Boolean(activeChip.categoryKey && selectedCategory?.key === activeChip.categoryKey && r.isGenRank);
-        if (!inLoadedCat && !activeChip.matchKeywords.some((kw) => hay.includes(kw.toLowerCase()))) {
-          return false;
+      let changed = 0;
+      for (const [catKey, items] of Object.entries(nextRankings)) {
+        const prevMap = mem.lastRankings[catKey];
+        if (!prevMap) continue;
+        for (const item of items) {
+          const prevRank = prevMap[item.name] ?? prevMap[item.id];
+          if (typeof prevRank === 'number' && prevRank !== item.rank) {
+            changed += 1;
+          }
         }
       }
-      // Search input real-time filter across brand, model name, and notes
-      if (q) {
-        const hay = `${r.brand} ${r.modelName} ${r.measureNote}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+      setRankDiffCount(changed > 0 ? changed : 0);
+    },
+    [],
+  );
+
+  const loadGenRankData = useCallback(async () => {
+    setApiLoading(true);
+    setSlowLoading(false);
+    setApiError(null);
+
+    if (loadingTimerRef.current) window.clearTimeout(loadingTimerRef.current);
+    loadingTimerRef.current = window.setTimeout(() => {
+      setSlowLoading(true);
+    }, 4000);
+
+    try {
+      const [runsRes, ...catPairs] = await Promise.all([
+        fetchGenRankRuns(),
+        ...CORE_CATEGORIES.map(async (cat) => {
+          const [rankingsRes, questionsRes, matrixRes] = await Promise.all([
+            fetchGenRankRankings(cat.key, 50),
+            fetchGenRankQuestions(cat.key, 50),
+            fetchGenRankMatrix(cat.key, 50),
+          ]);
+          return { key: cat.key, rankingsRes, questionsRes, matrixRes };
+        }),
+      ]);
+
+      const anySuccess = catPairs.some((p) => p.rankingsRes.ok);
+      if (!anySuccess) {
+        const firstErr = catPairs.find((p) => !p.rankingsRes.ok)?.rankingsRes;
+        if (firstErr && !firstErr.ok) {
+          setApiError(firstErr.error);
+        }
+        setIsLiveLoaded(false);
+        setIsFallbackSnapshot(INITIAL_SNAPSHOT.status === 'live');
+        return;
       }
-      return true;
+
+      const nextRankings: Record<string, GenRankRankingItem[]> = {};
+      const nextQuestions: Record<string, GenRankQuestion[]> = {};
+      const matrixPayloads: unknown[] = [];
+      const slugs: string[] = [];
+      let detectedWeek: string | null = runsRes.ok ? runsRes.data.latestWeekStart : null;
+
+      for (const pair of catPairs) {
+        if (pair.rankingsRes.ok) {
+          nextRankings[pair.key] = pair.rankingsRes.data.items;
+          if (!detectedWeek && pair.rankingsRes.data.weekStart) {
+            detectedWeek = pair.rankingsRes.data.weekStart;
+          }
+        } else {
+          nextRankings[pair.key] = INITIAL_SNAPSHOT.categories[pair.key]?.rankings || [];
+        }
+
+        if (pair.questionsRes.ok) {
+          nextQuestions[pair.key] = pair.questionsRes.data;
+          for (const q of pair.questionsRes.data) {
+            if (q.slug && slugs.length < 50 && !slugs.includes(q.slug)) {
+              slugs.push(q.slug);
+            }
+          }
+        } else {
+          nextQuestions[pair.key] = INITIAL_SNAPSHOT.categories[pair.key]?.questions || [];
+        }
+
+        if (pair.matrixRes.ok) {
+          matrixPayloads.push(pair.matrixRes.data);
+        }
+      }
+
+      setRankingsByCat(nextRankings);
+      setQuestionsByCat(nextQuestions);
+      setWeekStart(detectedWeek);
+      setIsLiveLoaded(true);
+      setIsFallbackSnapshot(false);
+      computeRankDiff(detectedWeek, nextRankings);
+
+      // Fetch real response_text results for up to 50 question slugs
+      let responseSamples: Awaited<ReturnType<typeof fetchGenRankQuestionResults>> extends infer R
+        ? R extends { ok: true; data: infer D } ? D : never
+        : never = [];
+      if (slugs.length > 0) {
+        const qRes = await fetchGenRankQuestionResults(slugs.slice(0, 50));
+        if (qRes.ok) {
+          responseSamples = qRes.data;
+        }
+      }
+
+      const computedInsights = analyzeGenRankResponses(
+        responseSamples,
+        matrixPayloads,
+        PRODUCT_DIMENSIONS,
+        referenceCar,
+        detectedWeek,
+      );
+      setInsights(computedInsights);
+    } finally {
+      if (loadingTimerRef.current) {
+        window.clearTimeout(loadingTimerRef.current);
+        loadingTimerRef.current = null;
+      }
+      setSlowLoading(false);
+      setApiLoading(false);
+    }
+  }, [computeRankDiff, referenceCar]);
+
+  useEffect(() => {
+    void loadGenRankData();
+    return () => {
+      if (loadingTimerRef.current) window.clearTimeout(loadingTimerRef.current);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, [loadGenRankData]);
+
+  // Build unified evaluated rows combining GenRank live items + official/reference specs
+  const allEvaluatedRows: EvaluatedRow[] = useMemo(() => {
+    const rows: EvaluatedRow[] = [];
+    const matchedSpecIds = new Set<string>();
+
+    // 1. Live or snapshot GenRank ranked items
+    for (const cat of CORE_CATEGORIES) {
+      const list = rankingsByCat[cat.key] || [];
+      for (const item of list) {
+        const matched = matchProductDimension(item.name, cat.name);
+        if (matched) matchedSpecIds.add(matched.id);
+
+        const rowKey = `gr:${cat.key}:${item.id}`;
+        const override = settings.productOverrides[rowKey];
+        const dims = override?.dimensions || matched?.dimensions || null;
+        const defaultUpright = override?.uprightOnly ?? matched?.defaultUprightOnly ?? false;
+        const uprightOnly = settings.uprightOverride !== null ? settings.uprightOverride : defaultUpright;
+
+        rows.push({
+          rowKey,
+          rank: item.rank,
+          brand: item.name,
+          entityId: item.id,
+          specId: matched?.id,
+          categoryKey: cat.key,
+          categoryHint: matched?.categoryHint || cat.name,
+          weekStart: item.weekStart || weekStart || undefined,
+          score: item.score,
+          mentionShare: item.mentionShare,
+          genrankUrl: item.genrankUrl,
+          isGenRank: true,
+          modelName: override?.modelName || matched?.modelName || '치수 미등록',
+          dimensions: dims,
+          defaultUprightOnly: defaultUpright,
+          measureNote: override ? '사용자 직접 입력' : matched?.measureNote || '치수 미등록 (직접 입력 가능)',
+          source: override ? '사용자 직접 입력 (이 브라우저 저장)' : matched?.source || '치수 미등록 — 브랜드명만으로는 추정 치수를 연결하지 않습니다.',
+          sourceUrl: override ? undefined : matched?.sourceUrl,
+          status: override ? 'measured' : matched?.status || 'unregistered',
+          isUserOverride: Boolean(override),
+          fit: evaluateFit(dims, activeSpace, {
+            clearanceCm: settings.clearanceCm,
+            uprightOnly,
+          }),
+        });
+      }
+    }
+
+    // 2. Official & reference specs catalog (always available for direct instant checks)
+    PRODUCT_DIMENSIONS.forEach((spec, idx) => {
+      const rowKey = `spec:${spec.id}`;
+      const override = settings.productOverrides[rowKey];
+      const dims = override?.dimensions || spec.dimensions;
+      const defaultUpright = override?.uprightOnly ?? spec.defaultUprightOnly;
+      const uprightOnly = settings.uprightOverride !== null ? settings.uprightOverride : defaultUpright;
+
+      // Avoid duplicating if the exact spec is already matched unless the user explicitly visited /item/{slug}
+      if (matchedSpecIds.has(spec.id) && selectedRowKey !== rowKey) return;
+
+      rows.push({
+        rowKey,
+        rank: 100 + idx,
+        brand: spec.brand,
+        specId: spec.id,
+        categoryKey: spec.categoryKey,
+        categoryHint: spec.categoryHint,
+        weekStart: weekStart || undefined,
+        genrankUrl: spec.categoryKey
+          ? `${GENRANK_PUBLIC_URL}/c/${encodeURIComponent(spec.categoryKey)}`
+          : GENRANK_PUBLIC_URL,
+        isGenRank: false,
+        modelName: override?.modelName || spec.modelName,
+        dimensions: dims,
+        defaultUprightOnly: defaultUpright,
+        measureNote: override ? '사용자 직접 입력' : spec.measureNote,
+        source: override ? '사용자 직접 입력 (이 브라우저 저장)' : spec.source,
+        sourceUrl: override ? undefined : spec.sourceUrl,
+        status: override ? 'measured' : spec.status,
+        isUserOverride: Boolean(override),
+        fit: evaluateFit(dims, activeSpace, {
+          clearanceCm: settings.clearanceCm,
+          uprightOnly,
+        }),
+      });
     });
 
-    if (listViewMode === 'verified') {
-      rows = rows.filter((r) => r.dimensions !== null);
-      return [...rows].sort((a, b) => {
-        const vo = verdictOrder(a.fit.verdict) - verdictOrder(b.fit.verdict);
-        if (vo !== 0) return vo;
-        if (a.isGenRank !== b.isGenRank) return a.isGenRank ? -1 : 1;
-        return (b.fit.best?.minMargin ?? -999) - (a.fit.best?.minMargin ?? -999);
-      });
-    }
+    return rows;
+  }, [
+    activeSpace,
+    rankingsByCat,
+    selectedRowKey,
+    settings.clearanceCm,
+    settings.productOverrides,
+    settings.uprightOverride,
+    weekStart,
+  ]);
 
-    if (listViewMode === 'rank') {
-      const onlyGr = rows.filter((r) => r.isGenRank);
-      const source = onlyGr.length > 0 ? onlyGr : rows;
-      return [...source].sort((a, b) => a.rank - b.rank);
-    }
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const narrowed = allEvaluatedRows.filter((r) => {
+      if (activeCategoryChip !== '전체') {
+        const chipCat = normalizeCategoryKey(activeCategoryChip);
+        const rowCat = normalizeCategoryKey(`${r.categoryHint} ${r.brand} ${r.modelName}`);
+        if (chipCat !== rowCat) return false;
+      }
+      if (sortMode === 'measured' && !r.dimensions) return false;
+      if (!q) return true;
+      return `${r.brand} ${r.modelName} ${r.categoryHint}`.toLowerCase().includes(q);
+    });
 
-    // 'all': show verified fitting first, then remaining GenRank & unregistered honestly
-    return [...rows].sort((a, b) => {
-      const vo = verdictOrder(a.fit.verdict) - verdictOrder(b.fit.verdict);
-      if (vo !== 0) return vo;
+    if (sortMode === 'original') {
+      return [...narrowed].sort((a, b) => a.rank - b.rank);
+    }
+    return sortEvaluatedRows(narrowed);
+  }, [activeCategoryChip, allEvaluatedRows, searchQuery, sortMode]);
+
+  const selectedRow: EvaluatedRow | null = useMemo(() => {
+    return (
+      allEvaluatedRows.find((r) => r.rowKey === selectedRowKey) ||
+      filteredRows[0] ||
+      allEvaluatedRows[0] ||
+      null
+    );
+  }, [allEvaluatedRows, filteredRows, selectedRowKey]);
+
+  // Keep document.title synchronized with active selection
+  useEffect(() => {
+    if (!selectedRow) return;
+    const itemName = selectedRow.modelName !== '치수 미등록'
+      ? `${selectedRow.brand} ${selectedRow.modelName}`
+      : selectedRow.brand;
+    document.title = `${activeSpace.name} × ${itemName} — 들어갈까요?`;
+  }, [activeSpace.name, selectedRow]);
+
+  // Highest-ranked passing alternative in the same category
+  const alternativeRow: EvaluatedRow | null = useMemo(() => {
+    if (!selectedRow) return null;
+    const targetCat = normalizeCategoryKey(selectedRow.categoryHint);
+    const candidates = allEvaluatedRows.filter(
+      (r) =>
+        r.rowKey !== selectedRow.rowKey &&
+        normalizeCategoryKey(r.categoryHint) === targetCat &&
+        r.fit.verdict === 'ok',
+    );
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => {
       if (a.isGenRank !== b.isGenRank) return a.isGenRank ? -1 : 1;
       return a.rank - b.rank;
     });
-  }, [allRows, activeChip, itemSearch, listViewMode, selectedCategory?.key]);
+    return candidates[0];
+  }, [allEvaluatedRows, selectedRow]);
 
-  const counts = useMemo(() => {
-    const verified = allRows.filter((r) => r.dimensions !== null).length;
-    const genrank = allRows.filter((r) => r.isGenRank).length;
-    return { total: allRows.length, verified, genrank };
-  }, [allRows]);
-
-  const selectedRow: EvaluatedRow | null = useMemo(() => {
-    if (selectedRowKey === DIRECT_MEASURE_KEY) return directMeasureRow;
-    if (selectedRowKey) {
-      const found = allRows.find((r) => r.rowKey === selectedRowKey);
-      if (found) return found;
+  const activeQuestions: GenRankQuestion[] = useMemo(() => {
+    if (selectedRow?.categoryKey && questionsByCat[selectedRow.categoryKey]?.length) {
+      return questionsByCat[selectedRow.categoryKey];
     }
-    return filteredRows[0] ?? null;
-  }, [selectedRowKey, directMeasureRow, allRows, filteredRows]);
+    return questionsByCat['products-baby-strollers'] || [];
+  }, [questionsByCat, selectedRow?.categoryKey]);
 
-  const firstGenRankCallout = useMemo(() => {
-    const byRank = allRows.filter((r) => r.isGenRank).sort((a, b) => a.rank - b.rank);
-    const top1 = byRank[0];
-    if (!top1 || top1.fit.verdict !== 'no') return null;
-    const nextFit = byRank.find(
-      (r) => r.rank > top1.rank && (r.fit.verdict === 'ok' || r.fit.verdict === 'tight'),
-    );
-    return { top1, nextFit };
-  }, [allRows]);
+  const handleSelectPreset = (presetId: string) => {
+    setSettings((prev) => ({
+      ...prev,
+      carPresetId: presetId,
+      customCar: null,
+    }));
+  };
 
-  const jumpToStep3 = (rowKey: string) => {
-    setSelectedRowKey(rowKey);
-    requestAnimationFrame(() => {
-      document.getElementById('step-3-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+  const handleRememberCar = () => {
+    const snapshotRanks: Record<string, Record<string, number>> = {};
+    for (const [catKey, items] of Object.entries(rankingsByCat)) {
+      const m: Record<string, number> = {};
+      for (const item of items) {
+        m[item.name] = item.rank;
+        m[item.id] = item.rank;
+      }
+      snapshotRanks[catKey] = m;
+    }
+    const nextMemory: CarMemoryState = {
+      carId: activeSpace.id,
+      carName: activeSpace.name,
+      rememberedAt: new Date().toISOString(),
+      lastWeekStart: weekStart,
+      lastRankings: snapshotRanks,
+    };
+    try {
+      window.localStorage.setItem(CAR_MEMORY_KEY, JSON.stringify(nextMemory));
+    } catch {
+      // ignore
+    }
+    setCarMemory(nextMemory);
+    showToast(`${activeSpace.name}을(를) 내 차로 기억했습니다.`);
   };
 
   const handleSaveOverride = (
@@ -537,6 +540,7 @@ export default function App() {
       ...prev,
       productOverrides: { ...prev.productOverrides, [rowKey]: override },
     }));
+    showToast('치수를 적용해 판정을 업데이트했습니다.');
   };
 
   const handleResetOverride = (rowKey: string) => {
@@ -545,197 +549,177 @@ export default function App() {
       delete next[rowKey];
       return { ...prev, productOverrides: next };
     });
+    showToast('기본 치수로 복원했습니다.');
   };
 
+  const handleCopyShareLink = async () => {
+    const url = new URL(window.location.href);
+    url.pathname = `/car/${encodeURIComponent(activeSpace.id)}`;
+    url.search = '';
+    if (selectedRow?.specId) {
+      url.searchParams.set('item', selectedRow.specId);
+    }
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      showToast('결과 공유 링크를 복사했습니다.');
+    } catch {
+      showToast('링크 복사에 실패했습니다.');
+    }
+  };
+
+  const isRememberedCar = carMemory?.carId === activeSpace.id;
+
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col text-[#1A1A18]">
-      {/* Solid 1px hairline header — centered title */}
-      <header className="sticky top-0 z-30 bg-[#F4F2EC] border-b border-[#D9D5CA] w-full">
-        <div className="max-w-4xl mx-auto px-3.5 sm:px-6 h-13 flex items-center justify-center min-w-0">
+    <div className="min-h-screen bg-[#F4F2EC] text-[#1A1A18] overflow-x-hidden">
+      {/* Minimal Centered Drafting-Sheet Header */}
+      <header className="sticky top-0 z-30 border-b border-[#D9D5CA] bg-[#F4F2EC]/95 backdrop-blur-[2px]">
+        <div className="max-w-5xl mx-auto px-3.5 sm:px-6 h-12 flex items-center justify-center">
           <a
-            href="#top"
-            className="text-[17px] sm:text-[18px] font-bold tracking-[-0.03em] text-[#1A1A18] whitespace-nowrap shrink-0"
+            href="/"
+            className="text-[18px] sm:text-[20px] font-bold tracking-[-0.02em] text-[#1A1A18] whitespace-nowrap"
           >
             들어갈까요?
           </a>
         </div>
       </header>
 
-      <main id="top" className="flex-1 max-w-4xl w-full min-w-0 mx-auto px-3.5 sm:px-6 py-5 sm:py-6 space-y-5">
-        {/* Clean, honest title block */}
-        <div className="space-y-1 min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 min-w-0">
-            <h1 className="text-[22px] sm:text-[26px] font-bold tracking-[-0.03em] text-[#1A1A18] break-keep">
-              {settings.mode === 'car' ? '내 차에 들어갈까요?' : '우리 집에 들어갈까요?'}
-            </h1>
+      <main className="max-w-5xl mx-auto px-3.5 sm:px-6 py-4 sm:py-5 space-y-4">
+        {/* Tagline & Data Source Line */}
+        <section className="text-center space-y-1.5">
+          <h1 className="text-[16px] sm:text-[19px] font-bold text-[#1A1A18] tracking-[-0.02em] break-keep">
+            {UI_MESSAGES.APP_TAGLINE}
+          </h1>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] text-[#63615A]">
+            <span className="font-mono tabular-nums">
+              {weekStart
+                ? `측정 주 ${weekStart} (출처: GenRank.com)`
+                : '측정 주 확인 대기 (출처: GenRank.com)'}
+            </span>
             <a
-              href={rankingCategoryUrl || GENRANK_PUBLIC_URL}
+              href={GENRANK_PUBLIC_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[12px] text-[#63615A] hover:text-[#1A1A18] underline underline-offset-4 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-[#1A1A18] whitespace-nowrap"
             >
-              출처: GenRank.com
+              GenRank.com
               <ExternalLink className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
             </a>
           </div>
-          <p className="text-[13px] text-[#63615A] break-keep">
-            GenRank 추천 지수 × 실측·참고 치수로 바로 확인
-          </p>
-        </div>
 
-        {copyToast && (
-          <div
-            role="status"
-            className="inline-block text-[12px] font-medium text-[#1B5E3C] border border-[#1B5E3C] bg-[#FFFFFF] px-3 py-1.5"
-          >
-            {copyToast}
+          {/* Revisit Rank Diff Banner */}
+          {rankDiffCount !== null && carMemory?.lastWeekStart && weekStart && (
+            <div className="inline-flex items-center gap-2 border border-[#1B5E3C] bg-[#1B5E3C]/[0.06] text-[#1B5E3C] px-3 py-1 text-[12px] font-medium">
+              <span>
+                지난 측정 주({carMemory.lastWeekStart}) 대비 AI 순위 변동{' '}
+                <strong className="font-mono tabular-nums">{rankDiffCount}건</strong>
+              </span>
+            </div>
+          )}
+        </section>
+
+        {/* Slow Loading (4s+) / API Error / Honest Snapshot Notice */}
+        {apiLoading && slowLoading && (
+          <div className="border border-[#A35B0E] bg-[#A35B0E]/[0.05] px-3.5 py-2.5 text-[12px] text-[#A35B0E] flex items-center gap-2">
+            <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <span className="break-keep">{UI_MESSAGES.SLOW_LOADING}</span>
           </div>
         )}
 
-        {/* STEP 1. 내 차(또는 문) 고르기 */}
+        {!apiLoading && apiError && (
+          <ApiNoticeBanner
+            error={apiError}
+            onRetry={() => void loadGenRankData()}
+            fallbackLabel={
+              isFallbackSnapshot
+                ? UI_MESSAGES.SNAPSHOT_FALLBACK
+                : UI_MESSAGES.AWAITING_SNAPSHOT
+            }
+          />
+        )}
+
+        {/* STEP 1: Select Car Trunk */}
         <SpaceSelector
-          mode={settings.mode}
           activeSpace={activeSpace}
-          isCustomSaved={Boolean(settings.customSpaces[settings.mode])}
+          isCustomSaved={Boolean(settings.customCar && settings.customCar.id === settings.carPresetId)}
+          isRememberedCar={isRememberedCar}
           clearanceCm={settings.clearanceCm}
           uprightOverride={settings.uprightOverride}
-          onModeChange={handleModeChange}
-          onSelectPreset={(presetId) => {
-            setSettings((prev) => ({
-              ...prev,
-              carPresetId: prev.mode === 'car' ? presetId : prev.carPresetId,
-              homePresetId: prev.mode === 'home' ? presetId : prev.homePresetId,
-              customSpaces: { ...prev.customSpaces, [prev.mode]: null },
-            }));
-          }}
-          onSaveCustomSpace={(space) => {
-            setSettings((prev) => ({
-              ...prev,
-              customSpaces: { ...prev.customSpaces, [prev.mode]: space },
-            }));
-          }}
-          onResetCustomSpace={() => {
-            setSettings((prev) => ({
-              ...prev,
-              customSpaces: { ...prev.customSpaces, [prev.mode]: null },
-            }));
-          }}
-          onClearanceChange={(cm) => setSettings((prev) => ({ ...prev, clearanceCm: cm }))}
-          onUprightOverrideChange={(val) => setSettings((prev) => ({ ...prev, uprightOverride: val }))}
+          onSelectPreset={handleSelectPreset}
+          onRememberCar={handleRememberCar}
+          onSaveCustomSpace={(next) =>
+            setSettings((prev) => ({ ...prev, customCar: next, carPresetId: next.id }))
+          }
+          onResetCustomSpace={() =>
+            setSettings((prev) => ({ ...prev, customCar: null }))
+          }
+          onClearanceChange={(cm) =>
+            setSettings((prev) => ({ ...prev, clearanceCm: cm }))
+          }
+          onUprightOverrideChange={(val) =>
+            setSettings((prev) => ({ ...prev, uprightOverride: val }))
+          }
         />
 
-        {/* STEP 2. 넣을 물건 고르기 */}
-        <section
-          id="step-2-items"
-          className="border border-[#D9D5CA] bg-[#FFFFFF] p-3.5 sm:p-4 space-y-3.5 scroll-mt-16 min-w-0"
-        >
-          {/* Header + Direct Measure Shortcut */}
-          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <span className="font-mono text-[11px] font-semibold text-[#1A1A18] bg-[#F4F2EC] border border-[#D9D5CA] px-2 py-0.5 shrink-0">
-                STEP 2
+        {/* Desktop 2-col layout keeps STEP 3 Verdict + Blueprints immediately visible above the fold */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* STEP 2: Pick Object */}
+          <section
+            id="step-2-object"
+            className="lg:col-span-5 border border-[#D9D5CA] bg-[#FFFFFF] p-3 sm:p-3.5 space-y-2.5 min-w-0"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-mono text-[10.5px] font-semibold text-[#1A1A18] bg-[#F4F2EC] border border-[#D9D5CA] px-1.5 py-0.5 shrink-0">
+                  STEP 2
+                </span>
+                <h2 className="text-[14px] font-bold text-[#1A1A18] break-keep">
+                  넣을 물건 고르기
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono tabular-nums text-[#63615A] whitespace-nowrap">
+                {filteredRows.length}건
               </span>
-              <h2 className="text-[14px] sm:text-[15px] font-bold text-[#1A1A18] break-keep">
-                넣을 물건 고르기
-              </h2>
             </div>
 
-            <button
-              type="button"
-              onClick={() => jumpToStep3(DIRECT_MEASURE_KEY)}
-              className="inline-flex items-center gap-1.5 h-8 px-2.5 border border-[#1A1A18] bg-[#FFFFFF] text-[12px] font-medium text-[#1A1A18] hover:bg-[#1A1A18] hover:text-[#FFFFFF] transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-[2px]"
-            >
-              <Ruler className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-              직접 가로·깊이·높이 입력하기
-            </button>
-          </div>
-
-          {/* Real-time product/brand search input */}
-          <div className="flex items-stretch gap-2 min-w-0">
-            <div className="relative flex-1 min-w-0">
+            {/* Search */}
+            <div className="relative">
               <Search
-                className="w-4 h-4 text-[#63615A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-3.5 h-3.5 text-[#63615A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
               <input
-                type="search"
-                value={itemSearch}
-                onChange={(e) => setItemSearch(e.target.value)}
-                placeholder={
-                  settings.mode === 'car'
-                    ? '제품명·브랜드 검색 (예: 요요, 부가부, 리모와, 캠핑 의자)'
-                    : '제품명·브랜드 검색 (예: OLED65C4, 로보락, 오브제)'
-                }
-                className="w-full h-11 pl-9 pr-8 border border-[#D9D5CA] bg-[#FAF9F5] text-[13px] sm:text-[14px] text-[#1A1A18] rounded-[2px] focus:border-[#1A1A18] focus:bg-[#FFFFFF]"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="모델명·브랜드 검색 (예: 요요3, 드래곤플라이, 예티)"
+                className="w-full h-9 pl-8 pr-8 border border-[#D9D5CA] bg-[#FAF9F5] text-[12.5px] text-[#1A1A18] placeholder:text-[#8A8579] focus:border-[#1A1A18] focus:bg-[#FFFFFF] outline-none rounded-[2px]"
               />
-              {itemSearch && (
+              {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setItemSearch('')}
+                  onClick={() => setSearchQuery('')}
                   aria-label="검색어 지우기"
-                  className="w-7 h-7 inline-flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 text-[#63615A] hover:text-[#1A1A18] cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#63615A] hover:text-[#1A1A18] cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
             </div>
-            {itemSearch.trim() && (
-              <button
-                type="button"
-                onClick={() => searchAndLoadCategory(itemSearch)}
-                title="GenRank에서 해당 키워드 순위 불러오기"
-                className="px-3 h-11 border border-[#D9D5CA] bg-[#FFFFFF] text-[12px] font-medium text-[#1A1A18] hover:border-[#1A1A18] cursor-pointer whitespace-nowrap shrink-0 rounded-[2px] inline-flex items-center gap-1"
-              >
-                <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-                <span className="hidden sm:inline">외부 조회</span>
-              </button>
-            )}
-          </div>
 
-          {/* Mode-exclusive item filter chips (1 horizontal scroll row) */}
-          <div className="w-full max-w-full overflow-x-auto pb-1">
-            <div className="flex flex-nowrap items-center gap-1.5 min-w-max" role="tablist" aria-label="품목 필터">
-              {activeChips.map((chip) => {
-                const active = activeChipId === chip.id;
+            {/* 1-row Horizontal Category Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {['전체', ...QUICK_CATEGORIES.map((c) => c.label)].map((label) => {
+                const active = activeCategoryChip === label;
                 return (
                   <button
-                    key={chip.id}
+                    key={label}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => handleChipSelect(chip)}
-                    className={`h-8 px-3 text-[12px] border transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-[2px] ${
+                    onClick={() => setActiveCategoryChip(label)}
+                    className={`h-8 px-2.5 border text-[11.5px] whitespace-nowrap shrink-0 cursor-pointer rounded-[2px] transition-colors ${
                       active
                         ? 'border-[#1A1A18] bg-[#1A1A18] text-[#FFFFFF] font-medium'
                         : 'border-[#D9D5CA] bg-[#FFFFFF] text-[#63615A] hover:border-[#1A1A18] hover:text-[#1A1A18]'
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* View Mode Toggle + Metadata Row (wrapped cleanly on 360px mobile) */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1 min-w-0">
-            <div className="inline-flex flex-wrap gap-1 self-start max-w-full" role="group" aria-label="목록 보기 기준">
-              {([
-                ['verified', `치수 확인됨 (${counts.verified})`],
-                ['all', `전체 (${counts.total})`],
-                ['rank', `GenRank 원순위 (${counts.genrank})`],
-              ] as Array<[ListViewMode, string]>).map(([modeKey, label]) => {
-                const active = listViewMode === modeKey;
-                return (
-                  <button
-                    key={modeKey}
-                    type="button"
-                    onClick={() => setListViewMode(modeKey)}
-                    className={`px-2.5 h-8 text-[11px] border rounded-[2px] cursor-pointer whitespace-nowrap transition-colors ${
-                      active
-                        ? 'border-[#1A1A18] bg-[#1A1A18] text-[#FFFFFF] font-medium'
-                        : 'border-[#D9D5CA] bg-[#FAF9F5] text-[#63615A] hover:border-[#1A1A18] hover:text-[#1A1A18]'
                     }`}
                   >
                     {label}
@@ -744,249 +728,174 @@ export default function App() {
               })}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#63615A] min-w-0 break-keep">
-              {selectedCategory && rankings.length > 0 && (
-                <>
-                  <span className="truncate max-w-[180px]">{selectedCategory.name}</span>
-                  {rankingWeekStart && (
-                    <span className="font-mono tabular-nums whitespace-nowrap">
-                      · {rankingWeekStart}
-                    </span>
-                  )}
-                </>
-              )}
-              {loadingRankings && <span>추천 지수 불러오는 중…</span>}
-            </div>
-          </div>
-
-          {apiError && (
-            <ApiNoticeBanner
-              error={apiError}
-              showingReference
-              onRetry={() => {
-                if (selectedCategory?.key) loadRankingsByKey(selectedCategory);
-                else searchAndLoadCategory(itemSearch || (settings.mode === 'home' ? 'TV' : '유모차'));
-              }}
-              onUseReferenceList={() => setListViewMode('verified')}
-              onJumpToDirectMeasure={() => jumpToStep3(DIRECT_MEASURE_KEY)}
-            />
-          )}
-
-          {firstGenRankCallout && (
-            <div className="border border-[#A62E22] bg-[#FAF9F5] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] min-w-0">
-              <p className="text-[#1A1A18] leading-snug break-keep min-w-0">
-                <strong className="text-[#A62E22]">GenRank #1 {firstGenRankCallout.top1.brand}</strong>
-                은(는) {firstGenRankCallout.top1.fit.best?.limitingFactor}{' '}
-                <span className="font-mono tabular-nums text-[#A62E22] font-semibold">
-                  {formatCm(firstGenRankCallout.top1.fit.best?.minMargin ?? 0, true)}
-                </span>{' '}
-                부족.
-                {firstGenRankCallout.nextFit && (
-                  <>
-                    {' '}
-                    <ArrowRight className="inline w-3 h-3 mx-0.5 text-[#63615A]" strokeWidth={1.5} aria-hidden="true" />
-                    대안:{' '}
-                    <strong className="text-[#1B5E3C]">
-                      #{firstGenRankCallout.nextFit.rank} {firstGenRankCallout.nextFit.brand}
-                    </strong>
-                  </>
-                )}
-              </p>
-              {firstGenRankCallout.nextFit && (
-                <button
-                  type="button"
-                  onClick={() => jumpToStep3(firstGenRankCallout.nextFit!.rowKey)}
-                  className="h-7 px-2.5 border border-[#1B5E3C] text-[#1B5E3C] text-[11px] font-medium hover:bg-[#1B5E3C] hover:text-[#FFFFFF] cursor-pointer whitespace-nowrap shrink-0 rounded-[2px]"
-                >
-                  확인하기
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Item Picker List */}
-          {filteredRows.length === 0 ? (
-            <div className="border-t border-b border-[#EAE7DF] py-7 text-center space-y-2.5">
-              <p className="text-[13px] font-medium text-[#1A1A18] break-keep">
-                {itemSearch.trim()
-                  ? `‘${itemSearch.trim()}’와 일치하는 항목이 없습니다.`
-                  : '현재 조건에 맞는 등록 항목이 없습니다.'}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {listViewMode === 'verified' && counts.total > counts.verified && (
+            {/* Sort / Filter Toggle */}
+            <div className="flex items-center justify-between gap-2 pt-0.5 border-t border-[#EAE7DF]">
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    ['measured', '치수 확인됨'],
+                    ['all', '전체'],
+                    ['original', 'GenRank 원순위'],
+                  ] as const
+                ).map(([mode, label]) => (
                   <button
+                    key={mode}
                     type="button"
-                    onClick={() => setListViewMode('all')}
-                    className="h-9 px-3 border border-[#D9D5CA] bg-[#FFFFFF] text-[12px] text-[#1A1A18] hover:border-[#1A1A18] cursor-pointer rounded-[2px]"
-                  >
-                    전체 보기 ({counts.total})
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => jumpToStep3(DIRECT_MEASURE_KEY)}
-                  className="h-9 px-3 border border-[#1A1A18] bg-[#1A1A18] text-[#FFFFFF] text-[12px] font-medium cursor-pointer rounded-[2px]"
-                >
-                  직접 가로·깊이·높이 입력하기
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="border-t border-b border-[#D9D5CA] divide-y divide-[#EAE7DF] max-h-[420px] overflow-y-auto">
-              {filteredRows.map((row) => {
-                const isSelected = selectedRow?.rowKey === row.rowKey;
-                const marginColor =
-                  row.fit.verdict === 'ok'
-                    ? 'text-[#1B5E3C]'
-                    : row.fit.verdict === 'tight'
-                      ? 'text-[#A35B0E]'
-                      : row.fit.verdict === 'no'
-                        ? 'text-[#A62E22]'
-                        : 'text-[#63615A]';
-
-                return (
-                  <button
-                    key={row.rowKey}
-                    type="button"
-                    onClick={() => jumpToStep3(row.rowKey)}
-                    className={`w-full min-w-0 py-3 px-2 sm:px-3 text-left flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
-                      isSelected ? 'bg-[#F4F2EC]' : 'bg-[#FFFFFF] hover:bg-[#FAF9F5]'
+                    onClick={() => setSortMode(mode)}
+                    className={`h-7 px-2 text-[11px] whitespace-nowrap cursor-pointer border rounded-[2px] ${
+                      sortMode === mode
+                        ? 'border-[#1A1A18] bg-[#F4F2EC] text-[#1A1A18] font-semibold'
+                        : 'border-transparent text-[#63615A] hover:text-[#1A1A18]'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                      <ProductThumbnailSvg
-                        categoryHint={row.isGenRank ? (activeChip?.id !== 'all' ? activeChip.label : selectedCategory?.name || '') : ''}
-                        label={`${row.brand} ${row.modelName} ${row.measureNote || ''}`}
-                      />
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
-                          {row.isGenRank && (
-                            <span className="font-mono tabular-nums text-[10px] font-medium text-[#63615A] bg-[#F4F2EC] border border-[#D9D5CA] px-1.5 py-0.5 leading-none whitespace-nowrap shrink-0">
-                              GenRank #{row.rank}
-                            </span>
-                          )}
-                          <span className="text-[14px] font-bold text-[#1A1A18] break-keep">
-                            {row.brand}
-                          </span>
-                          {row.modelName !== '치수 미등록' && (
-                            <span className="text-[12px] text-[#63615A] break-keep">
-                              {row.modelName}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#63615A] min-w-0">
-                          {row.dimensions ? (
-                            <span className="font-mono tabular-nums text-[#1A1A18]">
-                              {formatDims3D(row.dimensions)}
-                            </span>
-                          ) : (
-                            <span>치수 미등록 · 직접 입력 가능</span>
-                          )}
-                          <span aria-hidden="true">·</span>
-                          <span className="break-keep">
-                            {row.isUserOverride ? '사용자 입력' : STATUS_LABELS[row.status]}
-                          </span>
-                        </div>
-                        {row.fit.best && (
-                          <p className="text-[11px] text-[#63615A] truncate">
-                            {describeFitResult(row.fit)}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="hidden sm:block text-right min-w-[60px]">
-                        {row.fit.best && (
-                          <div className={`font-mono tabular-nums text-[12px] font-semibold ${marginColor}`}>
-                            {formatCm(row.fit.best.minMargin, true)}
-                          </div>
-                        )}
-                      </div>
-                      <VerdictTag verdict={row.fit.verdict} compact />
-                      <ChevronRight className="w-3.5 h-3.5 text-[#63615A] shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                    </div>
+                    {label}
                   </button>
-                );
-              })}
+                ))}
+              </div>
             </div>
-          )}
 
-          {/* Bottom direct-measure CTA */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#63615A] pt-0.5 min-w-0">
-            <span className="break-keep">
-              원하는 모델이 목록에 없거나 공식 치수가 미등록인가요?
-            </span>
-            <button
-              type="button"
-              onClick={() => jumpToStep3(DIRECT_MEASURE_KEY)}
-              className="text-[#1A1A18] font-medium underline underline-offset-4 cursor-pointer whitespace-nowrap"
-            >
-              직접 가로·깊이·높이 입력하기
-            </button>
+            {/* Product List */}
+            {filteredRows.length === 0 ? (
+              <div className="border border-dashed border-[#D9D5CA] bg-[#FAF9F5] p-4 text-center text-[12px] text-[#63615A]">
+                {UI_MESSAGES.EMPTY_RESULTS}
+              </div>
+            ) : (
+              <ul className="divide-y divide-[#EAE7DF] border-t border-[#EAE7DF] max-h-[430px] lg:max-h-[640px] overflow-y-auto">
+                {filteredRows.map((row) => {
+                  const isSelected = selectedRow?.rowKey === row.rowKey;
+                  const bestMargin = row.fit.best?.minMargin;
+                  return (
+                    <li key={row.rowKey}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRowKey(row.rowKey)}
+                        className={`w-full text-left px-2 py-2.5 flex items-center gap-2.5 transition-colors cursor-pointer ${
+                          isSelected ? 'bg-[#F4F2EC]' : 'hover:bg-[#FAF9F5]'
+                        }`}
+                      >
+                        <ProductThumbnailSvg
+                          categoryHint={row.categoryHint}
+                          label={`${row.brand} ${row.modelName} ${row.measureNote || ''}`}
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {row.isGenRank && (
+                              <span className="font-mono text-[10px] text-[#63615A] border border-[#D9D5CA] bg-[#FFFFFF] px-1 shrink-0">
+                                #{row.rank}
+                              </span>
+                            )}
+                            <span className="text-[13px] font-bold text-[#1A1A18] truncate">
+                              {row.brand}
+                            </span>
+                          </div>
+                          <div className="text-[11.5px] text-[#63615A] truncate">
+                            {row.modelName}
+                          </div>
+                          <div className="flex items-center gap-2 text-[10.5px] font-mono tabular-nums text-[#8A8579]">
+                            <span className="truncate">
+                              {row.dimensions ? formatDims3D(row.dimensions) : STATUS_LABELS.unregistered}
+                            </span>
+                            {bestMargin !== undefined && (
+                              <span
+                                className={
+                                  bestMargin < 0
+                                    ? 'text-[#A62E22] font-semibold shrink-0'
+                                    : bestMargin < 5
+                                      ? 'text-[#A35B0E] shrink-0'
+                                      : 'text-[#1B5E3C] shrink-0'
+                                }
+                              >
+                                {formatCm(bestMargin, true)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="shrink-0">
+                          <VerdictTag verdict={row.fit.verdict} compact />
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          {/* STEP 3: Immediate Verdict + Isometric 3D + CAD Blueprints */}
+          <div className="lg:col-span-7 min-w-0">
+            <Step3ResultPanel
+              row={selectedRow}
+              alternativeRow={alternativeRow}
+              space={activeSpace}
+              clearanceCm={settings.clearanceCm}
+              questions={activeQuestions}
+              weekStart={weekStart}
+              onSelectAlternative={(rowKey) => {
+                setSelectedRowKey(rowKey);
+                showToast('통과하는 대체 모델로 변경했습니다.');
+              }}
+              onSaveOverride={handleSaveOverride}
+              onResetOverride={handleResetOverride}
+              onCopyShareLink={() => void handleCopyShareLink()}
+              onActionToast={showToast}
+              categoryHint={selectedRow?.categoryHint || ''}
+            />
           </div>
-        </section>
+        </div>
 
-        {/* STEP 3. [들어갈까요? 확인] 결과 화면 */}
-        <Step3ResultPanel
-          row={selectedRow}
-          space={activeSpace}
-          clearanceCm={settings.clearanceCm}
-          questions={questions}
-          categoryHint={selectedRow?.isGenRank ? (activeChip?.id !== 'all' ? activeChip.label : selectedCategory?.name || '') : ''}
-          onSaveOverride={handleSaveOverride}
-          onResetOverride={handleResetOverride}
-          onCopyShareLink={handleCopyShareLink}
+        {/* GenRank Raw-Text Insights Section (3 factual cards) */}
+        <GenRankInsightsPanel
+          insights={insights}
+          weekStart={weekStart}
+          isLive={isLiveLoaded}
+          isFallback={isFallbackSnapshot}
         />
 
-        {/* Calculation Rules */}
-        <section
-          id="rules"
-          className="border-t border-[#D9D5CA] pt-5 grid grid-cols-1 md:grid-cols-3 gap-5 text-[12px] text-[#63615A] leading-relaxed"
-        >
-          <div className="space-y-1">
-            <h2 className="text-[13px] font-bold text-[#1A1A18]">01. 회전과 개구부 검사</h2>
-            <p className="break-keep">
-              제품 가로 · 깊이 · 높이를 6가지 방향으로 돌려 내부 적재 공간과 입구(개구부)를 따로 검사합니다.
-              세워서 운반 필수 항목은 높이 축 고정 2방향만 계산합니다.
-            </p>
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-[13px] font-bold text-[#1A1A18]">02. 여유 간격 판정 기준</h2>
-            <p className="tabular-nums break-keep">
-              모든 축에 여유 간격(기본 3.0 cm)을 먼저 뺍니다. 최소 여유가 5.0 cm 이상이면{' '}
-              <strong className="text-[#1B5E3C] whitespace-nowrap">여유</strong>, 0.0~4.9 cm이면{' '}
-              <strong className="text-[#A35B0E] whitespace-nowrap">빠듯함</strong>, 0.0 cm 미만이면{' '}
-              <strong className="text-[#A62E22] whitespace-nowrap">불가</strong>로 표기합니다.
-            </p>
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-[13px] font-bold text-[#1A1A18]">03. 치수 출처와 저장</h2>
-            <p className="break-keep">
-              트렁크 개구부처럼 공식 cm 표기가 없는 값은 참고치(실측 권장)로 구분하고, 확인되지 않은 모델은 미등록으로 표시합니다.
-              직접 수정한 치수는 이 브라우저에만 저장됩니다.
-            </p>
-          </div>
-        </section>
-      </main>
-
-      <footer className="border-t border-[#D9D5CA] mt-6">
-        <div className="max-w-4xl mx-auto px-3.5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[12px] text-[#63615A]">
-          <div className="break-keep">
-            들어갈까요? · 데이터 출처:{' '}
+        {/* Source Distinction & Static Route Links Footer */}
+        <footer className="border-t border-[#D9D5CA] pt-4 pb-6 space-y-3 text-[11.5px] text-[#63615A]">
+          <p className="leading-relaxed break-keep">{UI_MESSAGES.SOURCE_DISTINCTION}</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <a
-              href={GENRANK_PUBLIC_URL}
+              href={`${GENRANK_PUBLIC_URL}/c/products-baby-strollers`}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#1A1A18] underline underline-offset-2 font-medium"
+              className="underline underline-offset-2 hover:text-[#1A1A18]"
             >
-              GenRank.com
-            </a>{' '}
-            (한국어 추천 지수 API v2)
+              GenRank 유모차 순위
+            </a>
+            <a
+              href={`${GENRANK_PUBLIC_URL}/c/products-sports-camping`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-[#1A1A18]"
+            >
+              GenRank 캠핑용품 순위
+            </a>
+            <a href="/car/avante-cn7" className="underline underline-offset-2 hover:text-[#1A1A18]">
+              아반떼 CN7 적재표
+            </a>
+            <a href="/car/sorento-mq4" className="underline underline-offset-2 hover:text-[#1A1A18]">
+              쏘렌토 MQ4 적재표
+            </a>
+            <a href="/item/stroller-dragonfly" className="underline underline-offset-2 hover:text-[#1A1A18]">
+              부가부 드래곤플라이
+            </a>
+            <a href="/item/stroller-yoyo3" className="underline underline-offset-2 hover:text-[#1A1A18]">
+              스토케 요요3
+            </a>
           </div>
-          <div className="break-keep">구매·배송 전 실제 모델명과 문틀 · 트림 돌출부 치수를 다시 재어 확인하세요.</div>
+        </footer>
+      </main>
+
+      {/* Lightweight Toast */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-[#1A1A18] text-[#FFFFFF] px-4 py-2 text-[12px] font-medium border border-[#1A1A18] whitespace-nowrap"
+        >
+          {toast}
         </div>
-      </footer>
+      )}
     </div>
   );
 }

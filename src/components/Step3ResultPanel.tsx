@@ -1,7 +1,21 @@
-import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, ExternalLink, Link2, RotateCcw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowRightLeft,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
+  Download,
+  ExternalLink,
+  Link2,
+  RotateCcw,
+} from 'lucide-react';
 import { STATUS_LABELS } from '../data/dimensions.ts';
-import { describeFitResult, formatCm, formatDims3D, withSubjectParticle } from '../lib/fitEngine.ts';
+import {
+  describeFitResult,
+  formatCm,
+  formatDims3D,
+  withSubjectParticle,
+} from '../lib/fitEngine.ts';
 import { fetchGenRankEntity, GENRANK_PUBLIC_URL } from '../lib/genrankClient.ts';
 import type {
   ApiErrorInfo,
@@ -23,15 +37,19 @@ import { VerdictTag } from './VerdictTag.tsx';
 
 interface Step3ResultPanelProps {
   row: EvaluatedRow | null;
+  alternativeRow: EvaluatedRow | null;
   space: SpacePreset;
   clearanceCm: number;
   questions: GenRankQuestion[];
+  weekStart: string | null;
+  onSelectAlternative: (rowKey: string) => void;
   onSaveOverride: (
     rowKey: string,
     override: { modelName: string; dimensions: Dimensions3D; uprightOnly: boolean },
   ) => void;
   onResetOverride: (rowKey: string) => void;
   onCopyShareLink: () => void;
+  onActionToast: (message: string) => void;
   categoryHint?: string;
 }
 
@@ -54,20 +72,49 @@ const BIG_STAMP: Record<EvaluatedRow['fit']['verdict'], { label: string; classNa
   },
 };
 
+function renderSvgToImage(svgEl: SVGSVGElement): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const vb = svgEl.getAttribute('viewBox')?.split(/\s+/).map(Number) || [0, 0, 408, 304];
+    clone.setAttribute('width', String(vb[2] || 408));
+    clone.setAttribute('height', String(vb[3] || 304));
+    const serialized = new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(url);
+      reject(err);
+    };
+    img.src = url;
+  });
+}
+
 export function Step3ResultPanel({
   row,
+  alternativeRow,
   space,
   clearanceCm,
   questions,
+  weekStart,
+  onSelectAlternative,
   onSaveOverride,
   onResetOverride,
   onCopyShareLink,
+  onActionToast,
   categoryHint = '',
 }: Step3ResultPanelProps) {
+  const blueprintWrapRef = useRef<HTMLDivElement>(null);
   const [showTable, setShowTable] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [poseMode, setPoseMode] = useState<PoseMode>('best');
   const [rotated90, setRotated90] = useState(false);
+  const [exportingPng, setExportingPng] = useState(false);
 
   const [editModel, setEditModel] = useState('');
   const [editW, setEditW] = useState('');
@@ -94,7 +141,14 @@ export function Step3ResultPanel({
     setEditUpright(row.defaultUprightOnly);
     setFormError('');
     setShowEditor(!row.dimensions);
-  }, [row?.rowKey, row?.dimensions?.width, row?.dimensions?.depth, row?.dimensions?.height, row?.modelName, row?.defaultUprightOnly]);
+  }, [
+    row?.rowKey,
+    row?.dimensions?.width,
+    row?.dimensions?.depth,
+    row?.dimensions?.height,
+    row?.modelName,
+    row?.defaultUprightOnly,
+  ]);
 
   useEffect(() => {
     if (!row || !row.isGenRank || !row.entityId || row.entityId.startsWith('row-')) {
@@ -131,7 +185,7 @@ export function Step3ResultPanel({
           <span className="text-[14px] font-bold text-[#1A1A18]">들어갈까요? 확인</span>
         </div>
         <p className="text-[13px] text-[#63615A] break-keep">
-          위 STEP 2에서 물건을 고르면 판정 스탬프와 입체 투시(3D)·단면 도면이 여기에 바로 표시됩니다.
+          위에서 차종과 제품을 고르면 판정 스탬프와 입체 투시(3D)·단면 도면이 여기에 바로 표시됩니다.
         </p>
       </section>
     );
@@ -142,7 +196,9 @@ export function Step3ResultPanel({
   const displayVerdict = activeOrientation ? activeOrientation.verdict : row.fit.verdict;
   const stamp = BIG_STAMP[displayVerdict];
   const marginValue = activeOrientation ? activeOrientation.minMargin : row.fit.best?.minMargin;
-  const limitingAxis = activeOrientation ? activeOrientation.limitingFactor : row.fit.best?.limitingFactor;
+  const limitingAxis = activeOrientation
+    ? activeOrientation.limitingFactor
+    : row.fit.best?.limitingFactor;
   const marginColor =
     displayVerdict === 'ok'
       ? 'text-[#1B5E3C]'
@@ -166,6 +222,7 @@ export function Step3ResultPanel({
           }`
       : bestSummary;
   const productDisplay = row.modelName !== '치수 미등록' ? row.modelName : row.brand;
+  const effectiveWeek = row.weekStart || weekStart;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -184,13 +241,126 @@ export function Step3ResultPanel({
     });
   };
 
+  const handleExportPng = async () => {
+    const wrap = blueprintWrapRef.current;
+    if (!wrap) return;
+    const frontSvg = wrap.querySelector('svg[data-export-svg="front"]') as SVGSVGElement | null;
+    const planSvg = wrap.querySelector('svg[data-export-svg="plan"]') as SVGSVGElement | null;
+    if (!frontSvg || !planSvg) return;
+
+    setExportingPng(true);
+    try {
+      const [frontImg, planImg] = await Promise.all([
+        renderSvgToImage(frontSvg),
+        renderSvgToImage(planSvg),
+      ]);
+      const canvas = document.createElement('canvas');
+      const W = 1200;
+      const H = 630;
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      // Drafting sheet background
+      ctx.fillStyle = '#F4F2EC';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = '#1A1A18';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(20, 20, W - 40, H - 40);
+
+      // Header text
+      ctx.fillStyle = '#1A1A18';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillText(`${space.name} × ${row.brand} ${productDisplay}`, 42, 62);
+
+      ctx.fillStyle = '#63615A';
+      ctx.font = '15px monospace';
+      const dimText = row.dimensions ? formatDims3D(row.dimensions) : '치수 미등록';
+      ctx.fillText(
+        `판정: ${stamp.label}  |  ${dimText}  |  여유 간격 ${formatCm(clearanceCm)}  |  UNIT: cm`,
+        42,
+        88,
+      );
+
+      // White card panels for Drawing A & B
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(42, 112, 546, 434);
+      ctx.fillRect(612, 112, 546, 434);
+      ctx.strokeStyle = '#D9D5CA';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(42, 112, 546, 434);
+      ctx.strokeRect(612, 112, 546, 434);
+
+      ctx.drawImage(frontImg, 54, 126, 522, 390);
+      ctx.drawImage(planImg, 624, 126, 522, 390);
+
+      // Footer Title Block
+      ctx.fillStyle = '#63615A';
+      ctx.font = '14px sans-serif';
+      const footerLeft = effectiveWeek
+        ? `측정 주 ${effectiveWeek} (출처: GenRank.com) · 제원: ${row.source}`
+        : `출처: GenRank.com · 제원: ${row.source}`;
+      ctx.fillText(footerLeft.slice(0, 92), 42, 582);
+
+      ctx.fillStyle = '#1A1A18';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('들어갈까요? (deureogalkkayo.vercel.app)', W - 42, 582);
+
+      const dataUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      const slug = (row.specId || row.entityId || 'trunk-fit').replace(/[^a-zA-Z0-9_-]/g, '-');
+      a.download = `deureogalkkayo-${space.id}-${slug}.png`;
+      a.click();
+      onActionToast('도면 PNG 파일을 저장했습니다.');
+    } catch {
+      onActionToast('도면 PNG 저장에 실패했습니다. 다시 시도해 주세요.');
+    } finally {
+      setExportingPng(false);
+    }
+  };
+
+  const handleCopyChecklist = async () => {
+    const lines = [
+      `[들어갈까요? 트렁크 실측 체크리스트]`,
+      `차종: ${space.name} (${STATUS_LABELS[space.status]})`,
+      `- 내부 적재 공간(참고): 폭 ${space.interior.width} × 바닥 ${space.interior.depth} × 높이 ${space.interior.height} cm`,
+      `- ${space.openingLabel}(참고): 폭 ${space.opening.width} × 높이 ${space.opening.height} cm`,
+      `제품: ${row.brand} ${productDisplay}`,
+      `- 제품 치수: ${row.dimensions ? formatDims3D(row.dimensions) : '미등록 (줄자 실측 필요)'}`,
+      `- 현재 판정: ${stamp.label} (${marginValue !== undefined && limitingAxis ? `${limitingAxis} ${formatCm(marginValue, true)}` : '치수 확인 전'})`,
+      ``,
+      `현장 줄자 확인 항목:`,
+      `1. 2열 시트를 평소 태우는 위치로 두고 바닥 최단 길이 재기`,
+      `2. 테일게이트/트렁크 입구 가장 좁은 곳(고무몰딩 안쪽) 폭·높이 재기`,
+      `3. 좌우 휠하우스 사이 최소 폭과 범퍼 턱(로딩 실) 높이 확인하기`,
+      `4. 2열 등받이 경사 때문에 위쪽 높이가 줄어드는지 확인하기`,
+      `5. 대각선 삽입이 필요한 경우 스크래치 방지 담요 준비하기`,
+      ``,
+      `출처: GenRank.com (${effectiveWeek ? `측정 주 ${effectiveWeek}` : '실시간 조회'}) · 제조사 제원: ${row.source}`,
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      onActionToast('실측 체크리스트를 복사했습니다.');
+    } catch {
+      onActionToast('클립보드 복사에 실패했습니다.');
+    }
+  };
+
+  const showAlternativeCta =
+    alternativeRow &&
+    (displayVerdict === 'no' || displayVerdict === 'tight') &&
+    alternativeRow.rowKey !== row.rowKey;
+
   return (
     <section
       id="step-3-result"
-      className="border border-[#1A1A18] bg-[#FFFFFF] p-4 sm:p-5 space-y-5 scroll-mt-16 min-w-0"
+      className="border border-[#1A1A18] bg-[#FFFFFF] p-4 sm:p-5 space-y-4 scroll-mt-16 min-w-0"
     >
       {/* STEP 3 Header & Selected Item Summary */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#EAE7DF] min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-3.5 border-b border-[#EAE7DF] min-w-0">
         <div className="flex items-start gap-3 min-w-0">
           <ProductThumbnailSvg
             categoryHint={categoryHint}
@@ -218,7 +388,7 @@ export function Step3ResultPanel({
                 </span>
               )}
             </h2>
-            <p className="text-[12px] text-[#63615A] font-mono tabular-nums break-keep">
+            <p className="text-[11.5px] text-[#63615A] font-mono tabular-nums break-keep">
               {row.dimensions ? formatDims3D(row.dimensions) : '치수 미등록 (직접 입력해 확인)'}
               {' · '}
               <span className="font-sans">{space.name} 기준</span>
@@ -226,21 +396,16 @@ export function Step3ResultPanel({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onCopyShareLink}
-          className="inline-flex items-center gap-1.5 h-9 px-3 border border-[#D9D5CA] bg-[#FFFFFF] text-[12px] text-[#1A1A18] hover:border-[#1A1A18] cursor-pointer whitespace-nowrap self-start sm:self-auto rounded-[2px] shrink-0"
-        >
-          <Link2 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-          링크 복사
-        </button>
+        <div className="text-[11px] text-[#63615A] font-mono tabular-nums self-start sm:self-center whitespace-nowrap">
+          {effectiveWeek ? `측정 주 ${effectiveWeek}` : '제조사·참고 제원'}
+        </div>
       </div>
 
       {/* BIG Verdict Stamp + One-Line Summary Conclusion */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 min-w-0">
         <div
           style={{ letterSpacing: '0.1em', textIndent: '0.1em' }}
-          className={`inline-flex items-center justify-center border-2 px-5 py-3 text-[20px] sm:text-[22px] font-bold leading-none whitespace-nowrap shrink-0 self-start rounded-none ${stamp.className}`}
+          className={`inline-flex items-center justify-center border-2 px-5 py-2.5 text-[20px] sm:text-[22px] font-bold leading-none whitespace-nowrap shrink-0 self-start rounded-none ${stamp.className}`}
         >
           {stamp.label}
         </div>
@@ -249,18 +414,18 @@ export function Step3ResultPanel({
           <p className="text-[14px] sm:text-[15px] font-bold text-[#1A1A18] leading-snug break-keep">
             {summarySentence}
           </p>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[#63615A]">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-[#63615A]">
             {marginValue !== undefined && limitingAxis && (
               <span className={`font-mono tabular-nums font-semibold ${marginColor}`}>
                 최소 여유 {formatCm(marginValue, true)} ({limitingAxis})
               </span>
             )}
             {isCustomPose && (
-              <span className="font-mono text-[11px] text-[#1A1A18] bg-[#F4F2EC] border border-[#D9D5CA] px-1.5 py-0.5 whitespace-nowrap">
+              <span className="font-mono text-[10.5px] text-[#1A1A18] bg-[#F4F2EC] border border-[#D9D5CA] px-1.5 py-0.5 whitespace-nowrap">
                 현재 보기: {describePoseLabel(poseMode, rotated90)}
               </span>
             )}
-            <span className="break-keep">출처: {row.source}</span>
+            <span className="break-keep">제조사 치수: {row.source}</span>
             {row.sourceUrl && (
               <a
                 href={row.sourceUrl}
@@ -268,14 +433,93 @@ export function Step3ResultPanel({
                 rel="noopener noreferrer"
                 className="underline underline-offset-2 hover:text-[#1A1A18] whitespace-nowrap"
               >
-                원문 보기
+                제조사 원문
               </a>
             )}
+            <a
+              href={row.genrankUrl || GENRANK_PUBLIC_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-[#1A1A18] whitespace-nowrap"
+            >
+              출처: GenRank.com
+            </a>
           </div>
         </div>
       </div>
 
-      {/* Inline Dimension Input Form (open immediately when unregistered) */}
+      {/* 1-Click Passing Alternative CTA when Tight or No */}
+      {showAlternativeCta && alternativeRow && (
+        <div className="border border-[#1B5E3C] bg-[#1B5E3C]/[0.04] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#1B5E3C]">
+              <span>같은 카테고리 통과 대안</span>
+              {alternativeRow.isGenRank && (
+                <span className="font-mono border border-[#1B5E3C]/50 px-1 py-0.2">
+                  GenRank #{alternativeRow.rank}
+                </span>
+              )}
+              {alternativeRow.fit.best && (
+                <span className="font-mono tabular-nums">
+                  여유 {formatCm(alternativeRow.fit.best.minMargin, true)}
+                </span>
+              )}
+            </div>
+            <div className="text-[13px] font-bold text-[#1A1A18] break-keep">
+              {alternativeRow.brand} {alternativeRow.modelName !== '치수 미등록' ? alternativeRow.modelName : ''}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              type="button"
+              onClick={() => onSelectAlternative(alternativeRow.rowKey)}
+              className="inline-flex items-center gap-1.5 h-9 px-3 bg-[#1B5E3C] text-[#FFFFFF] text-[12px] font-medium hover:bg-[#154A2F] cursor-pointer rounded-[2px] whitespace-nowrap"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+              통과하는 대체 모델로 바꾸기
+            </button>
+            <a
+              href={alternativeRow.genrankUrl || GENRANK_PUBLIC_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] text-[#63615A] hover:text-[#1A1A18] underline underline-offset-2 whitespace-nowrap"
+            >
+              GenRank.com
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* 3 Post-Verdict Action Buttons */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <button
+          type="button"
+          onClick={handleExportPng}
+          disabled={!activeOrientation || exportingPng}
+          className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#1A1A18] bg-[#1A1A18] text-[#FFFFFF] text-[12px] font-medium hover:bg-[#33332F] disabled:opacity-45 cursor-pointer rounded-[2px] whitespace-nowrap"
+        >
+          <Download className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+          {exportingPng ? 'PNG 생성 중…' : '도면 PNG 저장'}
+        </button>
+        <button
+          type="button"
+          onClick={onCopyShareLink}
+          className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#D9D5CA] bg-[#FFFFFF] text-[12px] font-medium text-[#1A1A18] hover:border-[#1A1A18] cursor-pointer rounded-[2px] whitespace-nowrap"
+        >
+          <Link2 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+          결과 공유 링크 복사
+        </button>
+        <button
+          type="button"
+          onClick={handleCopyChecklist}
+          className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#D9D5CA] bg-[#FFFFFF] text-[12px] font-medium text-[#1A1A18] hover:border-[#1A1A18] cursor-pointer rounded-[2px] whitespace-nowrap"
+        >
+          <ClipboardCheck className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+          실측 체크리스트 복사
+        </button>
+      </div>
+
+      {/* Inline Dimension Input Form */}
       {(showEditor || !row.dimensions) && (
         <form onSubmit={handleSave} className="border border-[#D9D5CA] bg-[#FAF9F5] p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -362,7 +606,7 @@ export function Step3ResultPanel({
         </form>
       )}
 
-      {/* Isometric 3D Viewer + 2D Blueprints A & B (synchronized pose state) */}
+      {/* Isometric 3D Viewer + 2D CAD Blueprints A & B */}
       {activeOrientation && (
         <div className="space-y-3">
           <IsometricFitSvg
@@ -375,16 +619,18 @@ export function Step3ResultPanel({
             onPoseModeChange={setPoseMode}
             onRotated90Change={setRotated90}
           />
-          <FitBlueprintSvg
-            space={space}
-            orientation={activeOrientation}
-            clearanceCm={clearanceCm}
-            productLabel={productDisplay}
-          />
+          <div ref={blueprintWrapRef}>
+            <FitBlueprintSvg
+              space={space}
+              orientation={activeOrientation}
+              clearanceCm={clearanceCm}
+              productLabel={productDisplay}
+            />
+          </div>
         </div>
       )}
 
-      {/* Secondary Action Toggles: 치수 수정 / 6방향 회전표 */}
+      {/* Secondary Action Toggles */}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         {row.dimensions && (
           <button
@@ -464,10 +710,17 @@ export function Step3ResultPanel({
       )}
 
       {/* GenRank Entity & Source Attribution */}
-      {row.isGenRank && (
+      {(row.isGenRank || questions.length > 0) && (
         <div className="pt-3 border-t border-[#EAE7DF] space-y-2.5 text-[12px]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-bold text-[#1A1A18]">GenRank 추천 지수 참고 정보</span>
+            <span className="font-bold text-[#1A1A18]">
+              GenRank 추천 지수 참고 정보
+              {effectiveWeek && (
+                <span className="ml-2 font-mono font-normal text-[11px] text-[#63615A]">
+                  측정 주 {effectiveWeek}
+                </span>
+              )}
+            </span>
             <a
               href={entityDetail?.genrankUrl || row.genrankUrl || GENRANK_PUBLIC_URL}
               target="_blank"
@@ -478,11 +731,13 @@ export function Step3ResultPanel({
               <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
             </a>
           </div>
-          {entityLoading && <p className="text-[#63615A]">언급 정보를 불러오는 중입니다.</p>}
-          {entityError && <p className="text-[#63615A]">{entityError.message}</p>}
+          {row.isGenRank && entityLoading && <p className="text-[#63615A]">언급 정보를 불러오는 중입니다.</p>}
+          {row.isGenRank && entityError && <p className="text-[#63615A]">{entityError.message}</p>}
           {entityDetail && (
             <div className="space-y-2">
-              {entityDetail.summary && <p className="text-[#63615A] leading-relaxed break-keep">{entityDetail.summary}</p>}
+              {entityDetail.summary && (
+                <p className="text-[#63615A] leading-relaxed break-keep">{entityDetail.summary}</p>
+              )}
               {entityDetail.aiBreakdown.length > 0 && (
                 <div className="border-t border-[#EAE7DF] divide-y divide-[#EAE7DF]">
                   {entityDetail.aiBreakdown.map((item) => (
@@ -499,10 +754,18 @@ export function Step3ResultPanel({
           )}
           {questions.length > 0 && (
             <div className="pt-2 border-t border-[#EAE7DF] space-y-1">
-              <div className="font-medium text-[#1A1A18]">관련 측정 질문</div>
+              <div className="font-medium text-[#1A1A18]">관련 측정 질문 (출처: GenRank.com)</div>
               {questions.slice(0, 4).map((q) => (
-                <div key={q.id} className="py-1 border-b border-[#F4F2EC] text-[#63615A] break-keep">
-                  {q.text}
+                <div key={q.id} className="py-1 border-b border-[#F4F2EC] flex items-center justify-between gap-2">
+                  <span className="text-[#63615A] break-keep min-w-0">{q.text}</span>
+                  <a
+                    href={q.genrankUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] text-[#1A1A18] underline underline-offset-2 whitespace-nowrap shrink-0"
+                  >
+                    원문
+                  </a>
                 </div>
               ))}
             </div>

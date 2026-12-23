@@ -1,58 +1,108 @@
 # 들어갈까요?
 
-AI가 추천한 1위 유모차·캠핑용품·가전, 내 차 트렁크와 우리 집 현관에 실제로 들어가는지 `cm`로 판정하고 다시 줄 세워 주는 웹앱입니다.
+**유모차·카시트·캠핑용품 결제 전날 밤, 내 차 트렁크에 실제로 들어가는지 확인하세요.**
 
-- 데이터 출처: [GenRank.com](https://www.genrank.com) 한국어 지수 (`language=ko`, API v2)
-- 기술 스택: React, TypeScript, Tailwind CSS, Express / Vercel Serverless Functions (`/api/*`)
+국산·수입 22개 차종(기본: 아반떼 CN7) 트렁크 제원과 [GenRank.com](https://www.genrank.com/ko-kr) 한국어 AI 추천 순위 및 제조사 공식 폴딩 치수를 결합해, 6방향 회전 + 트렁크 입구 통과 여부를 계산하고 **입체 투시(Isometric 3D) SVG**와 **CAD 스타일 후면·평면도**로 바로 판정하는 웹 서비스입니다.
+
+- 배포 주소: https://deureogalkkayo.vercel.app
+- 출처 데이터: [GenRank.com](https://www.genrank.com/ko-kr) (API v2, `language=ko`)
+
+---
 
 ## 주요 기능
 
-1. **공간 선택 및 실측 저장 (`localStorage`)**
-   - `[차 트렁크]` / `[현관문·엘리베이터]` 전환
-   - 대표 프리셋 선택 및 모든 치수(`cm`) 직접 수정·자동 저장
-2. **GenRank 한국어 순위 연동 및 적합도 재정렬**
-   - 카테고리 검색·빠른 버튼으로 실제 AI 추천 순위(`week_start` 표기) 조회
-   - AI 추천 1위가 안 들어가면 다음 순위 중 실제로 들어가는 제품을 상단에 안내
-   - `들어가는 것만 보기` 필터 및 `적합 우선 재정렬` / `GenRank 원순위` 전환
-3. **시각 도면 및 직접 치수 판정**
-   - SVG 정면 입구 단면도와 내부 평면도에 공간 외경(점선)·여유 간격선·제품 박스(실선) 표시
-   - 6방향 회전 전체 계산표, 브랜드별 치수 직접 입력·수정, URL 쿼리(`?mode=...&car=...&cat=...`) 공유
+1. **차 트렁크 전용 즉시 판정 (`STEP 1 → 2 → 3`)**
+   - 현관문·가전 등 중복 모드를 제거하고 자동차 트렁크(22종)와 유모차·카시트·캠핑용품·골프백·캐리어에 집중했습니다.
+   - 기본 화면에서 아반떼 CN7 × 부가부 드래곤플라이 판정 스탬프(여유 / 빠듯함 / 불가)와 3D·단면 도면이 즉시 보입니다.
+2. **GenRank API v2 원문 기반 분석 (`GenRank 원문에서 찾은 사실`)**
+   - `GET /categories/{key}/rankings`, `questions`, `matrix`, `GET /questions/results`, `GET /runs` 서버리스 프록시(`/api/*`)로 실제 `response_text`와 4주 `matrix`를 조회합니다.
+   - ① 트렁크·접이·컴팩트 키워드 포함률 및 cm/mm/kg 수치 누락 비율
+   - ② `"차에 쏙/컴팩트"` 언급 모델과 아반떼 CN7 입구 공식 치수의 실제 충돌 사례 및 원문 1줄 발췌
+   - ③ 최근 4주 matrix 기준 AI 모델별 언급 편차
+   - **주의**: 임의의 추정 수치나 가짜 인용문은 절대 생성하지 않으며, API 키가 없는 환경에서는 대기 안내를 솔직하게 표시합니다.
+3. **판정 이후 액션 & 재방문 루프**
+   - 불가·빠듯함 시 같은 카테고리 최상위 통과 모델 **`[통과하는 대체 모델로 바꾸기]`** 원클릭 전환
+   - **`[도면 PNG 저장]`** (SVG → Canvas → 1200×630 PNG 다운로드)
+   - **`[결과 공유 링크 복사]`** (`/car/{id}?item={specId}`)
+   - **`[실측 체크리스트 복사]`**
+   - **`[내 차 기억하기]`** (`localStorage`) — 재방문 시 최신 `week_start`와 비교해 `"지난 측정 주 대비 AI 순위 변동 N건"` 표시
+4. **엄격한 출처 분리 & 모델명 일치 매칭**
+   - GenRank API 자료: 실시간/스냅샷 프록시 응답 (`출처: GenRank.com`, `측정 주 YYYY-MM-DD`)
+   - 제조사 공식 치수 및 참고치: `data/official-specs.json` (URL 포함)
+   - 브랜드명만 같고 모델명이 확인되지 않는 제품은 절대 다른 모델 치수를 붙이지 않고 `치수 미등록 (직접 입력 가능)`으로 처리합니다.
 
-## 로컬 실행 방법
+---
 
-```bash
-# 1) 패키지 설치
-npm install
+## 디렉터리 구조
 
-# 2) 환경 변수 파일 복사 후 키 입력 (절대 저장소에 커밋하지 마세요)
-cp .env.example .env
-# .env 파일에 GENRANK_API_KEY=<발급받은_키> 입력
-
-# 3) 개발 서버 실행 (Express 프록시 + Vite)
-npm run dev
+```text
+api/                        Vercel 서버리스 프록시 (GENRANK_API_KEY 서버 전용)
+  _genrank.ts               공통 allowlist fetch / limit·slug 검증
+  runs.ts                   GET /runs?language=ko
+  rankings.ts               GET /categories/{key}/rankings?language=ko&limit=50
+  questions.ts              GET /categories/{key}/questions?language=ko&limit=50
+  matrix.ts                 GET /categories/{key}/matrix?language=ko&limit=50
+  question-results.ts       GET /questions/results?slugs=...&language=ko (최대 50)
+  categories.ts / entity.ts
+data/
+  cars.json                 22개 차종 트렁크 참고치 (앱·SSG 단일 원본)
+  official-specs.json       18개 품목 공식/참고 치수 및 제조사 URL
+  genrank-snapshot.json     최신 주차 GenRank 원문 스냅샷 (fetch:snapshot 갱신)
+scripts/
+  fetch-genrank-snapshot.mjs  실제 GenRank v2 원문 수집·분석 후 snapshot 저장
+  prerender.mjs               빌드 시 홈 + /car/{id} 22개 + /item/{id} 18개 + sitemap.xml 생성
+src/
+  lib/fitEngine.ts          6방향 회전 + 입구 통과 판정 + 한국어 조사(이/가) 처리
+  lib/genrankAnalyzer.ts    response_text / matrix 결정론적 분석기
+  lib/messages.ts           빈 결과·지연·오류·폴백 안내 문구 중앙 관리
+  components/               IsometricFitSvg, FitBlueprintSvg, SpaceSelector, Step3ResultPanel 등
+docs/
+  design-system.md          도면지 디자인 시스템 문서
+  mobile-check.md           360 / 390 / 430px 모바일 점검 기록
 ```
 
-Vercel 배포 시 프로젝트 Environment Variables에 `GENRANK_API_KEY`를 등록하면 `/api/*` Serverless Functions에서 자동으로 `Authorization: Bearer` 헤더를 붙여 호출합니다.
+---
 
-## 사용한 GenRank API v2 경로
+## 안내 문구 중앙 관리 (`src/lib/messages.ts`)
 
-모든 호출은 서버 프록시(`/api/*`)에서만 수행되며, 성공 응답에 `Cache-Control: public, s-maxage=3600, stale-while-revalidate=86400` 헤더를 설정합니다.
+| 키 | 문구 |
+|---|---|
+| `APP_TAGLINE` | 유모차·카시트·캠핑용품 결제 전날 밤, 내 차 트렁크에 실제로 들어가는지 확인하세요. |
+| `EMPTY_RESULTS` | 조건에 맞는 제품이 없습니다. 다른 차종이나 검색어로 확인해 보세요. |
+| `SLOW_LOADING` | GenRank 응답을 불러오는 데 4초 이상 걸리고 있습니다. 잠시만 기다려 주세요. |
+| `API_ERROR_TITLE` | 실시간 GenRank 순위 조회에 실패했습니다. |
+| `SNAPSHOT_FALLBACK` | 지난 주차 자료로 표시하고 있습니다. 실시간 연결이 복구되면 최신 측정 주를 자동으로 확인합니다. |
+| `AWAITING_SNAPSHOT` | 실시간 GenRank 원문 분석은 API 키가 연결된 환경에서 자동으로 표시됩니다. 지금은 제조사 공식 제원과 차종 참고치로 즉시 판정할 수 있습니다. |
 
-| 앱 프록시 경로 | GenRank v2 원본 경로 | 용도 |
-| --- | --- | --- |
-| `GET /api/categories?q=검색어` | `GET /categories?language=ko&q=...` | 한국어 카테고리 검색 |
-| `GET /api/rankings?key=카테고리키` | `GET /categories/{key}/rankings?language=ko` | 카테고리별 AI 브랜드 순위 |
-| `GET /api/questions?key=카테고리키` | `GET /categories/{key}/questions?language=ko` | 측정에 사용된 관련 질문 목록 |
-| `GET /api/entity?id=브랜드ID` | `GET /entities/{id}?language=ko` | 브랜드별 AI 언급 현황·출처 URL |
+---
 
-## 치수 계산 규칙
+## 환경 변수 및 실행 방법
 
-1. **6방향 회전**: 제품 `(W, D, H)`를 6가지 축 조합 `(W,D,H)`, `(D,W,H)`, `(W,H,D)`, `(H,W,D)`, `(D,H,W)`, `(H,D,W)`으로 배치해 검사합니다.
-2. **세워서 운반 필수**: 토글이 켜지면 높이(`H`) 축이 고정된 `(W,D,H)`, `(D,W,H)` 2방향만 허용합니다.
-3. **내부·입구 분리 검사**: 내부 적재 공간(`폭 × 길이 × 높이`)과 개구부(`트렁크 입구` 또는 `현관문·엘리베이터 유효폭 × 높이`)를 각각 따로 통과 판정합니다.
-4. **여유 간격 및 등급** (기본 `3cm`, 사용자 조절 가능 `0~20cm`):
-   - 각 축 여유 = `공간 치수 - 여유 간격 - 제품 치수`
-   - 최소 여유 `< 0cm` → **불가**
-   - `0cm <=` 최소 여유 `< 5cm` → **빠듯함**
-   - 최소 여유 `>= 5cm` → **여유**
-5. **데이터 투명성**: `src/data/dimensions.ts`의 모든 치수에는 `source`(출처)와 `status`(`official` | `measured` | `sample_pending`)가 명시되어 있으며, API 오류·키 미설정 시 가짜 순위를 표시하지 않고 안내 화면을 띄웁니다.
+> `GENRANK_API_KEY`는 절대 클라이언트 코드·커밋·번들에 포함하지 않습니다.
+
+```bash
+# 의존성 설치
+npm install
+
+# 개발 서버 실행 (포트 3000)
+npm run dev
+
+# 실제 GenRank v2 최신 주차 스냅샷 갱신 (week_start 변경 시 자동 갱신)
+GENRANK_API_KEY=your_key npm run fetch:snapshot
+
+# 프로덕션 빌드 + SSG 프리렌더 (홈 + 22개 차종 + 18개 품목 + sitemap.xml)
+npm run build
+
+# 타입 체크
+npm run lint
+```
+
+Vercel 배포 시 프로젝트 환경 변수에 `GENRANK_API_KEY`를 등록하면 `/api/*` 서버리스 프록시가 자동으로 실시간 원문 분석을 수행합니다.
+
+---
+
+## 보안 원칙
+
+- `GENRANK_API_KEY`는 서버리스 함수(`api/*`)와 로컬 수집 스크립트(`scripts/fetch-genrank-snapshot.mjs`)의 `process.env`에서만 읽습니다.
+- 모든 외부 요청은 `api.genrank.com` allowlist 호스트, `redirect: 'error'`, `referrerPolicy: 'no-referrer'`, 파라미터 클램핑(`limit<=50`, `slugs<=50`)을 통과합니다.
+- SSG 프리렌더(`scripts/prerender.mjs`)의 모든 동적 텍스트는 `escapeHtml()`로 이스케이프합니다.

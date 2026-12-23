@@ -1,4 +1,4 @@
-export type SpaceMode = 'car' | 'home';
+export type SpaceMode = 'car';
 
 export type DimensionStatus = 'official' | 'measured' | 'sample_pending';
 
@@ -23,10 +23,8 @@ export interface SpacePreset {
   name: string;
   subtitle: string;
   interior: Dimensions3D;        // 내부 공간 (적재 폭 × 바닥 길이 × 유효 높이)
-  opening: Opening2D;            // 주 개구부 (트렁크 입구 또는 현관문)
+  opening: Opening2D;            // 트렁크 입구
   openingLabel: string;
-  secondaryOpening?: Opening2D;  // 보조 개구부 (엘리베이터 도어)
-  secondaryOpeningLabel?: string;
   source: string;
   sourceUrl?: string;
   status: DimensionStatus;
@@ -34,16 +32,17 @@ export interface SpacePreset {
 
 export interface ProductDimensionEntry {
   id: string;
-  categoryHint: string;       // GenRank 카테고리 검색·매칭 힌트
+  categoryHint: string;       // 유모차 | 카시트 | 캠핑 | 캐리어 | 골프백
+  categoryKey?: string;       // GenRank 카테고리 키
   brand: string;              // 브랜드명
   brandTokens?: string[];     // 정확한 브랜드 확인 토큰
   modelPatterns?: string[];   // 정확한 모델명 패턴 (빈 배열이면 GenRank 자동 매칭 안 함)
   excludePatterns?: string[]; // 혼동 방지 제외 패턴
-  matchable?: boolean;        // false면 참고 규격 계산기 전용 (GenRank 엔티티 자동 매칭 금지)
+  matchable?: boolean;        // false면 참고 규격 전용 (GenRank 엔티티 자동 매칭 금지)
   modelName: string;          // 대표 모델명
   dimensions: Dimensions3D;   // cm
   defaultUprightOnly: boolean;
-  measureNote: string;        // 예: "시트 장착 폴딩 기준", "설치 박스 기준"
+  measureNote: string;
   source: string;
   sourceUrl?: string;
   status: DimensionStatus;
@@ -52,14 +51,13 @@ export interface ProductDimensionEntry {
 export interface OrientationCheck {
   id: string;
   label: string;
-  mapped: Dimensions3D; // x=적재폭 방향, y=바닥깊이 방향, z=유효높이 방향
+  mapped: Dimensions3D;
   axisMap: { x: 'W' | 'D' | 'H'; y: 'W' | 'D' | 'H'; z: 'W' | 'D' | 'H' };
   isUpright: boolean;
   allowed: boolean;
   rawInteriorMargins: { x: number; y: number; z: number };
-  interiorMargins: { x: number; y: number; z: number }; // clearance 적용 후
-  openingMargins: { w: number; h: number };             // clearance 적용 후
-  secondaryMargins?: { w: number; h: number };          // clearance 적용 후
+  interiorMargins: { x: number; y: number; z: number };
+  openingMargins: { w: number; h: number };
   minInteriorMargin: number;
   minOpeningMargin: number;
   minMargin: number;
@@ -90,6 +88,7 @@ export interface GenRankRankingItem {
   id: string;
   rank: number;
   name: string;
+  slug?: string;
   score?: number;
   mentionShare?: number;
   aiCount?: number;
@@ -100,9 +99,100 @@ export interface GenRankRankingItem {
 
 export interface GenRankQuestion {
   id: string;
+  slug?: string;
   text: string;
   topic?: string;
-  genrankUrl?: string;
+  genrankUrl: string;
+}
+
+export interface GenRankResponseSample {
+  slug: string;
+  question: string;
+  model: string;
+  responseText: string;
+  weekStart?: string;
+  genrankUrl: string;
+}
+
+export interface GenRankMatrixCell {
+  model: string;
+  value: number;
+}
+
+export interface GenRankMatrixRow {
+  entity: string;
+  slug?: string;
+  cells: GenRankMatrixCell[];
+  weeksCount?: number;
+  genrankUrl: string;
+}
+
+export interface GenRankContradiction {
+  brand: string;
+  modelName: string;
+  specId: string;
+  specDims: Dimensions3D;
+  carName: string;
+  openingMarginCm: number;
+  limitingFactor: string;
+  excerpt: string;
+  aiModel: string;
+  slug: string;
+  genrankUrl: string;
+}
+
+export interface GenRankModelVariance {
+  entity: string;
+  topModel: string;
+  topValue: number;
+  lowModel: string;
+  lowValue: number;
+  spread: number;
+  unit: '%' | '회';
+  genrankUrl: string;
+}
+
+export interface GenRankInsights {
+  sample_count: number;
+  analyzed_week_start: string | null;
+  keyword_match: {
+    count: number;
+    total: number;
+    pct: number;
+    sample_slug: string | null;
+    sample_url: string | null;
+  } | null;
+  no_numeric_spec: {
+    count: number;
+    total: number;
+    pct: number;
+    sample_slug: string | null;
+    sample_url: string | null;
+  } | null;
+  contradictions: GenRankContradiction[];
+  model_variance: GenRankModelVariance[];
+}
+
+export interface GenRankSnapshotCategory {
+  key: string;
+  name: string;
+  week_start: string | null;
+  category_url: string;
+  rankings: GenRankRankingItem[];
+  questions: GenRankQuestion[];
+  matrix: unknown;
+}
+
+export interface GenRankSnapshot {
+  schema_version: number;
+  source: 'GenRank.com';
+  language: 'ko';
+  status: 'live' | 'awaiting_key';
+  week_start: string | null;
+  fetched_at: string | null;
+  note?: string;
+  categories: Record<string, GenRankSnapshotCategory>;
+  insights: GenRankInsights;
 }
 
 export interface GenRankEntityDetail {
@@ -129,6 +219,9 @@ export interface EvaluatedRow {
   rank: number;
   brand: string;
   entityId?: string;
+  specId?: string;
+  categoryKey?: string;
+  categoryHint: string;
   weekStart?: string;
   score?: number;
   mentionShare?: number;
@@ -146,10 +239,8 @@ export interface EvaluatedRow {
 }
 
 export interface SavedUserSettings {
-  mode: SpaceMode;
   carPresetId: string;
-  homePresetId: string;
-  customSpaces: Record<SpaceMode, SpacePreset | null>;
+  customCar: SpacePreset | null;
   clearanceCm: number;
   uprightOverride: boolean | null;
   productOverrides: Record<
@@ -160,4 +251,12 @@ export interface SavedUserSettings {
       uprightOnly: boolean;
     }
   >;
+}
+
+export interface CarMemoryState {
+  carId: string;
+  carName: string;
+  rememberedAt: string;
+  lastWeekStart: string | null;
+  lastRankings: Record<string, Record<string, number>>; // categoryKey -> { entityName/id -> rank }
 }

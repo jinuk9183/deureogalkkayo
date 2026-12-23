@@ -1,5 +1,6 @@
 import type {
   Dimensions3D,
+  EvaluatedRow,
   FitEvaluation,
   FitVerdict,
   OrientationCheck,
@@ -85,7 +86,7 @@ export function isValidDimensions(dims: Dimensions3D | null | undefined): dims i
 /**
  * 3D 6방향 회전 + 입구(개구부) 통과 여부를 함께 판정한다.
  * - 각 축 여유 = 공간 치수 - 여유 간격(clearanceCm) - 제품 치수
- * - 주 개구부(트렁크 입구 / 현관문)와 보조 개구부(엘리베이터 도어)를 별도 검사한다.
+ * - 트렁크 개구부(폭 × 높이)와 내부 적재 공간(폭 × 길이 × 높이)을 함께 검사한다.
  * - 최소 여유 < 0cm: 불가('no'), 0cm <= 최소 여유 < 5cm: 빠듯함('tight'), >= 5cm: 여유('ok')
  */
 export function evaluateFit(
@@ -130,13 +131,6 @@ export function evaluateFit(
       h: round1(space.opening.height - clearanceCm - mapped.height),
     };
 
-    const secondaryMargins = space.secondaryOpening
-      ? {
-          w: round1(space.secondaryOpening.width - clearanceCm - mapped.width),
-          h: round1(space.secondaryOpening.height - clearanceCm - mapped.height),
-        }
-      : undefined;
-
     const checks: Array<{ label: string; value: number }> = [
       { label: '적재 폭', value: interiorMargins.x },
       { label: '바닥 길이', value: interiorMargins.y },
@@ -145,23 +139,10 @@ export function evaluateFit(
       { label: `${space.openingLabel} 높이`, value: openingMargins.h },
     ];
 
-    if (secondaryMargins && space.secondaryOpeningLabel) {
-      checks.push(
-        { label: `${space.secondaryOpeningLabel} 폭`, value: secondaryMargins.w },
-        { label: `${space.secondaryOpeningLabel} 높이`, value: secondaryMargins.h },
-      );
-    }
-
     const minInteriorMargin = round1(
       Math.min(interiorMargins.x, interiorMargins.y, interiorMargins.z),
     );
-    const minOpeningMargin = round1(
-      Math.min(
-        openingMargins.w,
-        openingMargins.h,
-        ...(secondaryMargins ? [secondaryMargins.w, secondaryMargins.h] : []),
-      ),
-    );
+    const minOpeningMargin = round1(Math.min(openingMargins.w, openingMargins.h));
 
     let worst = checks[0];
     for (const check of checks) {
@@ -181,7 +162,6 @@ export function evaluateFit(
       rawInteriorMargins,
       interiorMargins,
       openingMargins,
-      secondaryMargins,
       minInteriorMargin,
       minOpeningMargin,
       minMargin,
@@ -260,3 +240,24 @@ export function describeFitResult(fit: FitEvaluation): string {
   return `${poseText} 넣을 수 있습니다. 가장 좁은 ${best.limitingFactor}에서 ${best.minMargin.toFixed(1)} cm 남습니다.`;
 }
 
+const VERDICT_ORDER: Record<FitVerdict, number> = {
+  ok: 0,
+  tight: 1,
+  unknown: 2,
+  no: 3,
+};
+
+/**
+ * 판정 가능 여부(여유 → 빠듯함 → 미등록 → 불가) 우선, 동일 판정 내에서는 GenRank 순위·여유 cm 순으로 정렬한다.
+ */
+export function sortEvaluatedRows(rows: EvaluatedRow[]): EvaluatedRow[] {
+  return [...rows].sort((a, b) => {
+    const orderDiff = VERDICT_ORDER[a.fit.verdict] - VERDICT_ORDER[b.fit.verdict];
+    if (orderDiff !== 0) return orderDiff;
+    if (a.isGenRank !== b.isGenRank) return a.isGenRank ? -1 : 1;
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    const am = a.fit.best?.minMargin ?? -9999;
+    const bm = b.fit.best?.minMargin ?? -9999;
+    return bm - am;
+  });
+}

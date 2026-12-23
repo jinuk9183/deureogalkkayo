@@ -46,6 +46,24 @@ export function validatePathSegment(value: string, maxLength = 120): boolean {
   return SAFE_SEGMENT_RE.test(value);
 }
 
+export function clampLimit(raw: string, fallback = 50, max = 50): string {
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1) return String(fallback);
+  return String(Math.min(parsed, max));
+}
+
+export function validateSlugsCsv(raw: string, maxItems = 50): string[] | null {
+  const list = raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (list.length === 0 || list.length > maxItems) return null;
+  for (const slug of list) {
+    if (!validatePathSegment(slug, 180)) return null;
+  }
+  return list;
+}
+
 function sendError(res: ProxyResponse, payload: ProxyErrorPayload): void {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');

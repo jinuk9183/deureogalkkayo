@@ -1,0 +1,259 @@
+/**
+ * SSG 프리렌더 스크립트 (vite build 이후 tsx로 실행)
+ * 1) dist/index.html 에 실제 서비스 소개·22개 차종·18개 품목·아반떼 CN7 판정표·GenRank 원문 사실을 HTML로 주입
+ * 2) dist/car/{id}/index.html (22개) 및 dist/item/{id}/index.html (18개) 정적 SEO 페이지 생성
+ * 3) dist/sitemap.xml 및 public/sitemap.xml (총 41개 URL) 생성
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describeFitResult, evaluateFit, formatCm, formatDims3D } from '../src/lib/fitEngine.ts';
+
+const SITE_URL = 'https://deureogalkkayo.vercel.app';
+const OG_IMAGE = `${SITE_URL}/og-image.png`;
+const GENRANK_URL = 'https://www.genrank.com/ko-kr';
+
+const rootDir = process.cwd();
+const distDir = path.join(rootDir, 'dist');
+const templatePath = path.join(distDir, 'index.html');
+
+const cars = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/cars.json'), 'utf8'));
+const specs = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/official-specs.json'), 'utf8'));
+const snapshot = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/genrank-snapshot.json'), 'utf8'));
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function verdictKo(verdict) {
+  if (verdict === 'ok') return '여유';
+  if (verdict === 'tight') return '빠듯함';
+  if (verdict === 'no') return '불가';
+  return '치수 미등록';
+}
+
+function replaceMetaTag(html, pattern, replacement) {
+  if (pattern.test(html)) {
+    return html.replace(pattern, replacement);
+  }
+  return html.replace('</head>', `  ${replacement}\n  </head>`);
+}
+
+function injectPage(template, { title, description, canonicalPath, bodyHtml, jsonLd }) {
+  const canonical = `${SITE_URL}${canonicalPath}`;
+  let out = template;
+  out = replaceMetaTag(out, /<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(title)}</title>`);
+  out = replaceMetaTag(
+    out,
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
+    `<meta name="description" content="${escapeHtml(description)}" />`,
+  );
+  out = replaceMetaTag(
+    out,
+    /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/,
+    `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+  );
+  out = replaceMetaTag(
+    out,
+    /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
+  );
+  out = replaceMetaTag(
+    out,
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+  );
+  out = replaceMetaTag(
+    out,
+    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+  );
+  out = replaceMetaTag(
+    out,
+    /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:image" content="${escapeHtml(OG_IMAGE)}" />`,
+  );
+  out = replaceMetaTag(
+    out,
+    /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/,
+    `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
+  );
+  out = replaceMetaTag(
+    out,
+    /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/,
+    `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
+  );
+  out = replaceMetaTag(
+    out,
+    /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/,
+    `<meta name="twitter:image" content="${escapeHtml(OG_IMAGE)}" />`,
+  );
+  out = replaceMetaTag(
+    out,
+    /<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/,
+    `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>`,
+  );
+  out = out.replace('<div id="root"></div>', `<div id="root">${bodyHtml}</div>`);
+  return out;
+}
+
+const template = fs.readFileSync(templatePath, 'utf8');
+const avante = cars.find((c) => c.id === 'avante-cn7') || cars[0];
+const weekText = snapshot.week_start
+  ? `측정 주 ${snapshot.week_start} (출처: GenRank.com)`
+  : '측정 주 확인 대기 (출처: GenRank.com)';
+
+// 1) Home page prerendered HTML
+const avanteRowsHtml = specs
+  .map((spec) => {
+    const fit = evaluateFit(spec.dimensions, avante, { clearanceCm: 3, uprightOnly: spec.defaultUprightOnly });
+    const margin = fit.best ? formatCm(fit.best.minMargin, true) : '-';
+    return `<tr><td><a href="/item/${escapeHtml(spec.id)}">${escapeHtml(spec.brand)} ${escapeHtml(spec.modelName)}</a></td><td>${escapeHtml(formatDims3D(spec.dimensions))}</td><td>${escapeHtml(verdictKo(fit.verdict))}</td><td>${escapeHtml(margin)}</td></tr>`;
+  })
+  .join('');
+
+const insightSummaryHtml = snapshot.insights?.sample_count > 0 && snapshot.insights.keyword_match
+  ? `<p>분석 원문 ${escapeHtml(snapshot.insights.sample_count)}건 중 트렁크·접이 키워드 포함 ${escapeHtml(snapshot.insights.keyword_match.pct)}%, 수치 누락 ${escapeHtml(snapshot.insights.no_numeric_spec?.pct ?? 0)}%.</p>`
+  : `<p>실시간 GenRank AI 원문(response_text) 분석은 API 키 연결 환경에서 최신 측정 주 기준으로 표시됩니다.</p>`;
+
+const homeBody = `
+<main style="max-width:960px;margin:0 auto;padding:24px;font-family:sans-serif;color:#1A1A18;background:#F4F2EC;">
+  <header><h1>들어갈까요? — 내 차 트렁크 유모차·카시트·캠핑용품 실측 판정</h1>
+  <p>유모차·카시트·캠핑용품 결제 전날 밤, 내 차 트렁크에 실제로 들어가는지 확인하세요. ${escapeHtml(weekText)}</p></header>
+  <section><h2>GenRank 원문에서 찾은 사실</h2>${insightSummaryHtml}
+  <p><a href="${GENRANK_URL}/c/products-baby-strollers">GenRank 유모차 순위</a> · <a href="${GENRANK_URL}/c/products-sports-camping">GenRank 캠핑용품 순위</a></p></section>
+  <section><h2>아반떼 CN7 기준 주요 품목 적재 판정표 (참고치)</h2>
+  <table><thead><tr><th>제품</th><th>치수</th><th>판정</th><th>최소 여유</th></tr></thead><tbody>${avanteRowsHtml}</tbody></table></section>
+  <section><h2>지원 차종 22종</h2><ul>${cars.map((c) => `<li><a href="/car/${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.group)}) — 내부 ${escapeHtml(c.interior.width)}×${escapeHtml(c.interior.depth)}×${escapeHtml(c.interior.height)} cm</a></li>`).join('')}</ul></section>
+  <section><h2>공식·참고 제원 18종</h2><ul>${specs.map((s) => `<li><a href="/item/${escapeHtml(s.id)}">${escapeHtml(s.brand)} ${escapeHtml(s.modelName)} — ${escapeHtml(formatDims3D(s.dimensions))}</a></li>`).join('')}</ul></section>
+</main>`;
+
+fs.writeFileSync(
+  templatePath,
+  injectPage(template, {
+    title: '들어갈까요? — 내 차 트렁크 유모차·카시트·캠핑용품 실측 판정',
+    description: '유모차·카시트·캠핑용품 결제 전날 밤, 아반떼 CN7 등 22개 차종 트렁크에 실제로 들어가는지 GenRank 순위와 제조사 공식 치수로 확인하세요.',
+    canonicalPath: '/',
+    bodyHtml: homeBody,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: '들어갈까요?',
+      url: `${SITE_URL}/`,
+      applicationCategory: 'UtilitiesApplication',
+      inLanguage: 'ko',
+      description: '유모차·카시트·캠핑용품·골프백의 차량 트렁크 적재 가능 여부를 6방향 회전으로 판정하는 웹 서비스.',
+    },
+  }),
+  'utf8',
+);
+
+const sitemapUrls = [`${SITE_URL}/`];
+
+// 2) Car pages: /car/{id}/index.html
+for (const car of cars) {
+  const relPath = `/car/${car.id}`;
+  sitemapUrls.push(`${SITE_URL}${relPath}`);
+  const outDir = path.join(distDir, 'car', car.id);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const rowsHtml = specs
+    .map((spec) => {
+      const fit = evaluateFit(spec.dimensions, car, { clearanceCm: 3, uprightOnly: spec.defaultUprightOnly });
+      return `<tr><td><a href="/item/${escapeHtml(spec.id)}">${escapeHtml(spec.brand)} ${escapeHtml(spec.modelName)}</a></td><td>${escapeHtml(formatDims3D(spec.dimensions))}</td><td>${escapeHtml(verdictKo(fit.verdict))}</td><td>${escapeHtml(describeFitResult(fit))}</td></tr>`;
+    })
+    .join('');
+
+  const bodyHtml = `
+<main style="max-width:960px;margin:0 auto;padding:24px;font-family:sans-serif;color:#1A1A18;background:#F4F2EC;">
+  <p><a href="/">← 들어갈까요? 전체 보기</a></p>
+  <h1>${escapeHtml(car.name)} 트렁크 유모차·캠핑용품 적재 판정</h1>
+  <p>${escapeHtml(car.group)} · 내부 참고치 ${escapeHtml(car.interior.width)}×${escapeHtml(car.interior.depth)}×${escapeHtml(car.interior.height)} cm / 입구 ${escapeHtml(car.opening.width)}×${escapeHtml(car.opening.height)} cm</p>
+  <p>${escapeHtml(weekText)} · 출처: ${escapeHtml(car.source)}</p>
+  <table><thead><tr><th>제품</th><th>치수</th><th>판정</th><th>요약</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+  <p><a href="${GENRANK_URL}/c/products-baby-strollers">GenRank 유모차 순위 보기</a> · <a href="${GENRANK_URL}/c/products-sports-camping">GenRank 캠핑용품 순위 보기</a></p>
+</main>`;
+
+  fs.writeFileSync(
+    path.join(outDir, 'index.html'),
+    injectPage(template, {
+      title: `${car.name} 트렁크 유모차·캠핑용품 들어갈까요? | 들어갈까요?`,
+      description: `${car.name}(내부 ${car.interior.width}×${car.interior.depth}×${car.interior.height}cm, 입구 ${car.opening.width}×${car.opening.height}cm) 트렁크에 유모차·카시트·캠핑용품 18종이 들어가는지 판정한 결과입니다.`,
+      canonicalPath: relPath,
+      bodyHtml,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: `${car.name} 트렁크 적재 판정`,
+        url: `${SITE_URL}${relPath}`,
+        inLanguage: 'ko',
+        description: `${car.name} 트렁크 기준 유모차·카시트·캠핑용품 18종 실측·참고 판정표`,
+      },
+    }),
+    'utf8',
+  );
+}
+
+// 3) Item pages: /item/{id}/index.html
+for (const spec of specs) {
+  const relPath = `/item/${spec.id}`;
+  sitemapUrls.push(`${SITE_URL}${relPath}`);
+  const outDir = path.join(distDir, 'item', spec.id);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const carRowsHtml = cars
+    .map((car) => {
+      const fit = evaluateFit(spec.dimensions, car, { clearanceCm: 3, uprightOnly: spec.defaultUprightOnly });
+      return `<tr><td><a href="/car/${escapeHtml(car.id)}">${escapeHtml(car.name)}</a></td><td>${escapeHtml(car.group)}</td><td>${escapeHtml(verdictKo(fit.verdict))}</td><td>${escapeHtml(describeFitResult(fit))}</td></tr>`;
+    })
+    .join('');
+
+  const itemTitle = `${spec.brand} ${spec.modelName}`;
+  const catUrl = spec.categoryKey
+    ? `${GENRANK_URL}/c/${encodeURIComponent(spec.categoryKey)}`
+    : GENRANK_URL;
+
+  const bodyHtml = `
+<main style="max-width:960px;margin:0 auto;padding:24px;font-family:sans-serif;color:#1A1A18;background:#F4F2EC;">
+  <p><a href="/">← 들어갈까요? 전체 보기</a></p>
+  <h1>${escapeHtml(itemTitle)} — 22개 차종 트렁크 적재 판정</h1>
+  <p>제원: ${escapeHtml(formatDims3D(spec.dimensions))} · ${escapeHtml(spec.measureNote)} · 출처: ${escapeHtml(spec.source)}</p>
+  <p>${escapeHtml(weekText)} · <a href="${escapeHtml(catUrl)}">GenRank 관련 카테고리 보기</a></p>
+  <table><thead><tr><th>차종</th><th>차급</th><th>판정</th><th>요약</th></tr></thead><tbody>${carRowsHtml}</tbody></table>
+</main>`;
+
+  fs.writeFileSync(
+    path.join(outDir, 'index.html'),
+    injectPage(template, {
+      title: `${itemTitle} 트렁크 들어갈까요? (22개 차종 비교) | 들어갈까요?`,
+      description: `${itemTitle}(${formatDims3D(spec.dimensions)})이 아반떼 CN7, 쏘렌토, 카니발 등 22개 차종 트렁크에 들어가는지 6방향 회전으로 판정했습니다.`,
+      canonicalPath: relPath,
+      bodyHtml,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: `${itemTitle} 트렁크 적재 판정`,
+        url: `${SITE_URL}${relPath}`,
+        inLanguage: 'ko',
+        description: `${itemTitle} 22개 차종 트렁크 호환성 비교표`,
+      },
+    }),
+    'utf8',
+  );
+}
+
+// 4) Sitemap XML (dist + public)
+const today = new Date().toISOString().slice(0, 10);
+const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${sitemapUrls.map((u) => `  <url><loc>${escapeHtml(u)}</loc><lastmod>${today}</lastmod></url>`).join('\n')}
+</urlset>
+`;
+fs.writeFileSync(path.join(distDir, 'sitemap.xml'), sitemapXml, 'utf8');
+fs.writeFileSync(path.join(rootDir, 'public/sitemap.xml'), sitemapXml, 'utf8');
+
+console.log(`Prerender complete: 1 home + ${cars.length} car pages + ${specs.length} item pages = ${sitemapUrls.length} sitemap URLs.`);

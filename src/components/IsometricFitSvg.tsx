@@ -249,21 +249,12 @@ export function IsometricFitSvg({
   const labelTargetX = Math.min(viewW - 14, Math.max(b101[0] + 44, s101[0] + 22));
   const labelTargetY = Math.max(24, Math.min(topAnchor[1] - 18, viewH - 60));
 
-  // Silhouette guides
+  // Silhouette guides (car trunk)
   const seatBackTopLeft = p(0, Math.max(0, sd * 0.14), sh);
   const seatBackTopRight = p(sw, Math.max(0, sd * 0.14), sh);
   const bumperLeft = p(ox0 - 10, sd + 8, 0);
   const bumperRight = p(ox1 + 10, sd + 8, 0);
   const archMid = p((ox0 + ox1) / 2, sd, Math.min(sh + 6, oh + (sh - oh) * 0.55 + 4));
-
-  // Home door frame & handle
-  const casingL0 = p(ox0 - 7, sd, 0);
-  const casingL1 = p(ox0 - 7, sd, oh + 7);
-  const casingR1 = p(ox1 + 7, sd, oh + 7);
-  const casingR0 = p(ox1 + 7, sd, 0);
-  const handlePos = p(ox1 - 6, sd, Math.min(oh - 20, 100));
-  const floorL = p(-18, sd, 0);
-  const floorR = p(sw + 18, sd, 0);
 
   return (
     <div className="border border-[#D9D5CA] bg-[#FFFFFF]">
@@ -346,43 +337,24 @@ export function IsometricFitSvg({
             </marker>
           </defs>
 
-          {/* Subtle real-space silhouette guides behind wireframe */}
-          {space.mode === 'car' ? (
-            <g fill="none" stroke="#C5C0B4" strokeWidth="1">
-              {/* 2nd-row backrest slope plane at back of trunk */}
-              <polygon
-                points={pointsStr([s000, s100, seatBackTopRight, seatBackTopLeft])}
-                fill="rgba(26, 26, 24, 0.02)"
-                stroke="#C5C0B4"
-                strokeDasharray="3 3"
-              />
-              {/* Rear bumper floor contour */}
-              <line x1={bumperLeft[0]} y1={bumperLeft[1]} x2={bumperRight[0]} y2={bumperRight[1]} stroke="#B8B3A6" />
-              {/* Tailgate arch curve above opening */}
-              <path
-                d={`M ${openFront01[0]},${openFront01[1]} Q ${archMid[0]},${archMid[1]} ${openFront11[0]},${openFront11[1]}`}
-                stroke="#B8B3A6"
-                strokeDasharray="4 3"
-              />
-            </g>
-          ) : (
-            <g fill="none" stroke="#C5C0B4" strokeWidth="1">
-              {/* Floor datum line */}
-              <line x1={floorL[0]} y1={floorL[1]} x2={floorR[0]} y2={floorR[1]} stroke="#B8B3A6" />
-              {/* Outer doorway casing */}
-              <polyline points={pointsStr([casingL0, casingL1, casingR1, casingR0])} stroke="#B8B3A6" />
-              {/* Door handle mark */}
-              <circle cx={handlePos[0]} cy={handlePos[1]} r="2.6" fill="#FFFFFF" stroke="#63615A" strokeWidth="1" />
-              <line
-                x1={handlePos[0]}
-                y1={handlePos[1]}
-                x2={handlePos[0] - 8}
-                y2={handlePos[1] - 4}
-                stroke="#63615A"
-                strokeWidth="1"
-              />
-            </g>
-          )}
+          {/* Subtle car-trunk silhouette guides behind wireframe */}
+          <g fill="none" stroke="#C5C0B4" strokeWidth="1">
+            {/* 2nd-row backrest slope plane at back of trunk */}
+            <polygon
+              points={pointsStr([s000, s100, seatBackTopRight, seatBackTopLeft])}
+              fill="rgba(26, 26, 24, 0.02)"
+              stroke="#C5C0B4"
+              strokeDasharray="3 3"
+            />
+            {/* Rear bumper floor contour */}
+            <line x1={bumperLeft[0]} y1={bumperLeft[1]} x2={bumperRight[0]} y2={bumperRight[1]} stroke="#B8B3A6" />
+            {/* Tailgate arch curve above opening */}
+            <path
+              d={`M ${openFront01[0]},${openFront01[1]} Q ${archMid[0]},${archMid[1]} ${openFront11[0]},${openFront11[1]}`}
+              stroke="#B8B3A6"
+              strokeDasharray="4 3"
+            />
+          </g>
 
           {/* Back space wireframe edges */}
           <g fill="none" stroke="#9C978B" strokeWidth="0.9" strokeDasharray="4 3">
@@ -525,7 +497,7 @@ export function IsometricFitSvg({
             fill="#63615A"
             style={HALO_STYLE}
           >
-            {space.mode === 'car' ? '점선 실루엣: 2열 시트 경사 · 개구부 아치 · 범퍼선' : '실루엣: 문틀 프레임 · 손잡이 위치 · 바닥 기준선'}
+            점선 실루엣: 2열 시트 경사 · 개구부 아치 · 범퍼선
           </text>
           <text
             x={viewW - 10}

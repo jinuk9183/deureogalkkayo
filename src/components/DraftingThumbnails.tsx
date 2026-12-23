@@ -1,11 +1,8 @@
 import type { SpacePreset } from '../types/fit.ts';
 
-type CarBodyKind = 'kei' | 'sedan' | 'suv' | 'minivan' | 'ev' | 'door' | 'elevator';
+type CarBodyKind = 'kei' | 'sedan' | 'suv' | 'minivan' | 'ev';
 
 function inferSpaceKind(space: SpacePreset): CarBodyKind {
-  if (space.mode === 'home') {
-    return space.id.includes('elevator') || space.group.includes('엘리베이터') ? 'elevator' : 'door';
-  }
   const seg = space.segment || '';
   const grp = space.group || '';
   if (seg === '경·소형' || grp.includes('경형')) return 'kei';
@@ -23,7 +20,7 @@ export function SpaceSilhouetteSvg({ space, className = '' }: { space: SpacePres
       className={`inline-flex items-center justify-center border border-[#D9D5CA] bg-[#FAF9F5] shrink-0 rounded-[2px] ${className}`}
       aria-hidden="true"
     >
-      <svg viewBox="0 0 88 46" className="w-[68px] h-[36px] text-[#1A1A18]" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 88 46" className="w-[64px] h-[34px] text-[#1A1A18]" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
         {kind === 'kei' && (
           <>
             <path d="M12 32 L12 20 L18 12 L52 12 L64 20 L74 22 L76 32 Z" fill="#FFFFFF" />
@@ -75,39 +72,12 @@ export function SpaceSilhouetteSvg({ space, className = '' }: { space: SpacePres
             <line x1="5" y1="38" x2="83" y2="38" stroke="#D9D5CA" strokeWidth="1" />
           </>
         )}
-        {kind === 'door' && (
-          <>
-            <rect x="28" y="6" width="32" height="33" fill="#FFFFFF" stroke="#1A1A18" strokeWidth="1.4" />
-            <rect x="31" y="9" width="26" height="30" fill="none" stroke="#1B5E3C" strokeWidth="1.1" strokeDasharray="3 2" />
-            <circle cx="52" cy="25" r="1.8" fill="#1A1A18" stroke="none" />
-            <line x1="14" y1="39" x2="74" y2="39" stroke="#B8B3A6" strokeWidth="1" />
-          </>
-        )}
-        {kind === 'elevator' && (
-          <>
-            <rect x="22" y="6" width="44" height="33" fill="#FFFFFF" stroke="#1A1A18" strokeWidth="1.4" />
-            <line x1="44" y1="6" x2="44" y2="39" stroke="#1A1A18" strokeWidth="1.2" />
-            <path d="M40 22 L35 22 M37 20 L35 22 L37 24" stroke="#63615A" strokeWidth="1" />
-            <path d="M48 22 L53 22 M51 20 L53 22 L51 24" stroke="#63615A" strokeWidth="1" />
-            <line x1="12" y1="39" x2="76" y2="39" stroke="#B8B3A6" strokeWidth="1" />
-          </>
-        )}
       </svg>
     </div>
   );
 }
 
-type ProductIconKind =
-  | 'stroller'
-  | 'carseat'
-  | 'luggage'
-  | 'camping'
-  | 'golf'
-  | 'fridge'
-  | 'washer'
-  | 'tv'
-  | 'robovac'
-  | 'box';
+type ProductIconKind = 'stroller' | 'carseat' | 'luggage' | 'camping' | 'golf' | 'box';
 
 function matchProductKindText(raw: string): ProductIconKind {
   const s = raw.toLowerCase();
@@ -124,18 +94,6 @@ function matchProductKindText(raw: string): ProductIconKind {
     s.includes('조이')
   ) {
     return 'carseat';
-  }
-  if (
-    s.includes('로봇청소기') ||
-    s.includes('청소기') ||
-    s.includes('robovac') ||
-    s.includes('로보락') ||
-    s.includes('roborock') ||
-    s.includes('에코백스') ||
-    s.includes('드리미') ||
-    s.includes('올인원 스테이션')
-  ) {
-    return 'robovac';
   }
   if (
     s.includes('유모차') ||
@@ -169,7 +127,12 @@ function matchProductKindText(raw: string): ProductIconKind {
   ) {
     return 'luggage';
   }
-  if (s.includes('골프') || s.includes('golf') || s.includes('캐디백')) {
+  if (
+    s.includes('골프') ||
+    s.includes('golf') ||
+    s.includes('캐디백') ||
+    s.includes('보스턴백')
+  ) {
     return 'golf';
   }
   if (
@@ -199,35 +162,6 @@ function matchProductKindText(raw: string): ProductIconKind {
   ) {
     return 'camping';
   }
-  if (
-    s.includes('tv') ||
-    s.includes('oled') ||
-    s.includes('qled') ||
-    s.includes('티비') ||
-    s.includes('s90d') ||
-    s.includes('qn90d') ||
-    s.includes('65c4') ||
-    s.includes('77c4') ||
-    s.includes('83c4')
-  ) {
-    return 'tv';
-  }
-  if (
-    s.includes('냉장고') ||
-    s.includes('fridge') ||
-    s.includes('디오스') ||
-    s.includes('오브제') ||
-    s.includes('비스포크') ||
-    s.includes('fit & max') ||
-    s.includes('fitmax') ||
-    s.includes('t876') ||
-    s.includes('m626')
-  ) {
-    return 'fridge';
-  }
-  if (s.includes('세탁') || s.includes('건조') || s.includes('washer')) {
-    return 'washer';
-  }
   return 'box';
 }
 
@@ -249,10 +183,10 @@ export function ProductThumbnailSvg({
 
   return (
     <div
-      className="w-11 h-11 shrink-0 inline-flex items-center justify-center border border-[#D9D5CA] bg-[#FAF9F5] rounded-[2px]"
+      className="w-10 h-10 shrink-0 inline-flex items-center justify-center border border-[#D9D5CA] bg-[#FAF9F5] rounded-[2px]"
       aria-hidden="true"
     >
-      <svg viewBox="0 0 40 40" className="w-7 h-7 text-[#1A1A18]" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 40 40" className="w-6 h-6 text-[#1A1A18]" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
         {kind === 'stroller' && (
           <>
             <path d="M10 11 L15 11 L20 25 L31 25" />
@@ -293,38 +227,6 @@ export function ProductThumbnailSvg({
             <line x1="21" y1="14" x2="22" y2="7" stroke="#63615A" />
             <rect x="24" y="19" width="4" height="9" fill="#F4F2EC" />
             <line x1="15" y1="20" x2="25" y2="20" stroke="#63615A" strokeWidth="1" />
-          </>
-        )}
-        {kind === 'fridge' && (
-          <>
-            <rect x="11" y="6" width="18" height="28" fill="#FFFFFF" />
-            <line x1="20" y1="6" x2="20" y2="34" stroke="#1A1A18" strokeWidth="1" />
-            <line x1="11" y1="21" x2="29" y2="21" stroke="#1A1A18" strokeWidth="1" />
-            <line x1="18" y1="13" x2="18" y2="18" stroke="#63615A" />
-            <line x1="22" y1="13" x2="22" y2="18" stroke="#63615A" />
-          </>
-        )}
-        {kind === 'washer' && (
-          <>
-            <rect x="10" y="7" width="20" height="26" fill="#FFFFFF" />
-            <line x1="10" y1="13" x2="30" y2="13" stroke="#63615A" strokeWidth="1" />
-            <circle cx="20" cy="23" r="6" fill="#F4F2EC" />
-            <circle cx="26" cy="10" r="1" fill="#1A1A18" stroke="none" />
-          </>
-        )}
-        {kind === 'tv' && (
-          <>
-            <rect x="6" y="10" width="28" height="17" fill="#FFFFFF" />
-            <line x1="16" y1="27" x2="14" y2="32" stroke="#63615A" />
-            <line x1="24" y1="27" x2="26" y2="32" stroke="#63615A" />
-            <line x1="12" y1="32" x2="28" y2="32" />
-          </>
-        )}
-        {kind === 'robovac' && (
-          <>
-            <rect x="13" y="8" width="14" height="15" fill="#FFFFFF" />
-            <circle cx="20" cy="27" r="7.5" fill="#FFFFFF" />
-            <circle cx="20" cy="27" r="2.2" stroke="#63615A" />
           </>
         )}
         {kind === 'box' && (
