@@ -24,6 +24,18 @@ import {
 } from './lib/fitEngine.ts';
 import { analyzeGenRankResponses } from './lib/genrankAnalyzer.ts';
 import {
+  extractCitationsInsight,
+  extractGraphInsight,
+  extractHistoryInsight,
+  findGraphPassingAlternatives,
+  mergeCitationsInsights,
+  mergeGraphInsights,
+  mergeHistoryInsights,
+} from './lib/genrankInsightsV2.ts';
+import {
+  fetchGenRankCitations,
+  fetchGenRankGraph,
+  fetchGenRankHistory,
   fetchGenRankMatrix,
   fetchGenRankQuestionResults,
   fetchGenRankQuestions,
@@ -66,6 +78,18 @@ const CORE_CATEGORIES: Array<{ key: string; name: string }> = [
 type SortMode = 'measured' | 'all' | 'original';
 
 const INITIAL_SNAPSHOT = snapshotRaw as unknown as GenRankSnapshot;
+
+const SNAPSHOT_MAX_AGE_DAYS = 10;
+
+function isSnapshotFresh(snapshot: GenRankSnapshot): boolean {
+  if (snapshot.status !== 'live' || !snapshot.week_start) return false;
+  const wkTime = Date.parse(`${snapshot.week_start}T00:00:00+09:00`);
+  if (!Number.isFinite(wkTime)) return false;
+  const ageDays = (Date.now() - wkTime) / (1000 * 60 * 60 * 24);
+  return ageDays <= SNAPSHOT_MAX_AGE_DAYS;
+}
+
+const SNAPSHOT_IS_FRESH = isSnapshotFresh(INITIAL_SNAPSHOT);
 
 const DEFAULT_SETTINGS: SavedUserSettings = {
   carPresetId: DEFAULT_CAR_ID,
@@ -213,11 +237,12 @@ export default function App() {
   });
   const [insights, setInsights] = useState<GenRankInsights>(INITIAL_SNAPSHOT.insights);
   const [weekStart, setWeekStart] = useState<string | null>(INITIAL_SNAPSHOT.week_start);
+  const [isSnapshotPrimary, setIsSnapshotPrimary] = useState<boolean>(SNAPSHOT_IS_FRESH);
   const [isLiveLoaded, setIsLiveLoaded] = useState<boolean>(false);
   const [isFallbackSnapshot, setIsFallbackSnapshot] = useState<boolean>(
-    INITIAL_SNAPSHOT.status === 'live',
+    INITIAL_SNAPSHOT.status === 'live' && !SNAPSHOT_IS_FRESH,
   );
-  const [apiLoading, setApiLoading] = useState<boolean>(true);
+  const [apiLoading, setApiLoading] = useState<boolean>(false);
   const [slowLoading, setSlowLoading] = useState<boolean>(false);
   const [apiError, setApiError] = useState<ApiErrorInfo | null>(null);
   const [rankDiffCount, setRankDiffCount] = useState<number | null>(null);
@@ -296,7 +321,22 @@ export default function App() {
     [],
   );
 
-  const loadGenRankData = useCallback(async () => {
+  const loadGenRankData = useCallback(async (forceLive = false) => {
+    // Snapshot-first: when weekly snapshot is live and fresh, skip all runtime /api/* calls (0 HTTP 429s)
+    if (!forceLive && SNAPSHOT_IS_FRESH) {
+      setIsSnapshotPrimary(true);
+      setIsLiveLoaded(false);
+      setIsFallbackSnapshot(false);
+      setApiError(null);
+      setApiLoading(false);
+      const snapRanks: Record<string, GenRankRankingItem[]> = {};
+      for (const cat of CORE_CATEGORIES) {
+        snapRanks[cat.key] = INITIAL_SNAPSHOT.categories[cat.key]?.rankings || [];
+      }
+      computeRankDiff(INITIAL_SNAPSHOT.week_start, snapRanks);
+      return;
+    }
+
     setApiLoading(true);
     setSlowLoading(false);
     setApiError(null);
@@ -310,12 +350,16 @@ export default function App() {
       const [runsRes, ...catPairs] = await Promise.all([
         fetchGenRankRuns(),
         ...CORE_CATEGORIES.map(async (cat) => {
-          const [rankingsRes, questionsRes, matrixRes] = await Promise.all([
-            fetchGenRankRankings(cat.key, 50),
-            fetchGenRankQuestions(cat.key, 50),
-            fetchGenRankMatrix(cat.key, 50),
-          ]);
-          return { key: cat.key, rankingsRes, questionsRes, matrixRes };
+          const [rankingsRes, citationsRes, historyRes, graphRes, questionsRes, matrixRes] =
+            await Promise.all([
+              fetchGenRankRankings(cat.key, 50),
+              fetchGenRankCitations(cat.key, 20, 3),
+              fetchGenRankHistory(cat.key, 12, 50),
+              fetchGenRankGraph(cat.key, 50, 2, 10),
+              fetchGenRankQuestions(cat.key, 50),
+              fetchGenRankMatrix(cat.key, 50),
+            ]);
+          return { key: cat.key, name: cat.name, rankingsRes, citationsRes, historyRes, graphRes, questionsRes, matrixRes };
         }),
       ]);
 
@@ -323,9 +367,15 @@ export default function App() {
       if (!anySuccess) {
         const firstErr = catPairs.find((p) => !p.rankingsRes.ok)?.rankingsRes;
         if (firstErr && !firstErr.ok) {
-          setApiError(firstErr.error);
+          // On missing_api_key / 429 with an empty awaiting snapshot, avoid noisy error banner spam
+          if (firstErr.error.code === 'missing_api_key' && INITIAL_SNAPSHOT.status === 'awaiting_key') {
+            setApiError(null);
+          } else {
+            setApiError(firstErr.error);
+          }
         }
         setIsLiveLoaded(false);
+        setIsSnapshotPrimary(INITIAL_SNAPSHOT.status === 'live');
         setIsFallbackSnapshot(INITIAL_SNAPSHOT.status === 'live');
         return;
       }
@@ -333,6 +383,12 @@ export default function App() {
       const nextRankings: Record<string, GenRankRankingItem[]> = {};
       const nextQuestions: Record<string, GenRankQuestion[]> = {};
       const matrixPayloads: unknown[] = [];
+      const citationsByCat: NonNullable<GenRankInsights['citations_by_category']> = {};
+      const historyByCat: NonNullable<GenRankInsights['history_by_category']> = {};
+      const graphByCat: NonNullable<GenRankInsights['graph_by_category']> = {};
+      const citationsList = [];
+      const historyList = [];
+      const graphList = [];
       const slugs: string[] = [];
       const slugToCategory: Record<string, string> = {};
       let detectedWeek: string | null = runsRes.ok ? runsRes.data.latestWeekStart : null;
@@ -364,16 +420,38 @@ export default function App() {
         if (pair.matrixRes.ok) {
           matrixPayloads.push(pair.matrixRes.data);
         }
+
+        if (pair.citationsRes.ok) {
+          const parsed = extractCitationsInsight(pair.citationsRes.data, pair.key, pair.name, detectedWeek);
+          if (parsed) {
+            citationsByCat[pair.key] = parsed;
+            citationsList.push(parsed);
+          }
+        }
+        if (pair.historyRes.ok) {
+          const parsed = extractHistoryInsight(pair.historyRes.data, pair.key, detectedWeek);
+          if (parsed) {
+            historyByCat[pair.key] = parsed;
+            historyList.push(parsed);
+          }
+        }
+        if (pair.graphRes.ok) {
+          const parsed = extractGraphInsight(pair.graphRes.data, pair.key);
+          if (parsed) {
+            graphByCat[pair.key] = parsed;
+            graphList.push(parsed);
+          }
+        }
       }
 
       setRankingsByCat(nextRankings);
       setQuestionsByCat(nextQuestions);
       setWeekStart(detectedWeek);
+      setIsSnapshotPrimary(false);
       setIsLiveLoaded(true);
       setIsFallbackSnapshot(false);
       computeRankDiff(detectedWeek, nextRankings);
 
-      // Fetch real response_text results for up to 50 question slugs
       let responseSamples: Awaited<ReturnType<typeof fetchGenRankQuestionResults>> extends infer R
         ? R extends { ok: true; data: infer D } ? D : never
         : never = [];
@@ -387,14 +465,22 @@ export default function App() {
         }
       }
 
-      const computedInsights = analyzeGenRankResponses(
+      const baseInsights = analyzeGenRankResponses(
         responseSamples,
         matrixPayloads,
         PRODUCT_DIMENSIONS,
         referenceCar,
         detectedWeek,
       );
-      setInsights(computedInsights);
+      setInsights({
+        ...baseInsights,
+        citations: mergeCitationsInsights(citationsList),
+        citations_by_category: citationsByCat,
+        history: mergeHistoryInsights(historyList),
+        history_by_category: historyByCat,
+        graph: mergeGraphInsights(graphList),
+        graph_by_category: graphByCat,
+      });
     } finally {
       if (loadingTimerRef.current) {
         window.clearTimeout(loadingTimerRef.current);
@@ -406,12 +492,13 @@ export default function App() {
   }, [computeRankDiff, referenceCar]);
 
   useEffect(() => {
-    void loadGenRankData();
+    void loadGenRankData(false);
     return () => {
       if (loadingTimerRef.current) window.clearTimeout(loadingTimerRef.current);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
-  }, [loadGenRankData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Build unified evaluated rows combining GenRank live items + official/reference specs
   const allEvaluatedRows: EvaluatedRow[] = useMemo(() => {
@@ -574,6 +661,12 @@ export default function App() {
     }
     return questionsByCat['products-baby-strollers'] || [];
   }, [questionsByCat, selectedRow?.categoryKey]);
+
+  const graphAlternatives = useMemo(() => {
+    const activeCatKey = selectedRow?.categoryKey || 'products-baby-strollers';
+    const graph = insights.graph_by_category?.[activeCatKey] || insights.graph || null;
+    return findGraphPassingAlternatives(graph, selectedRow, allEvaluatedRows, 3);
+  }, [allEvaluatedRows, insights.graph, insights.graph_by_category, selectedRow]);
 
   const handleSelectPreset = (presetId: string) => {
     setSettings((prev) => ({
@@ -766,7 +859,7 @@ export default function App() {
         {!apiLoading && apiError && (
           <ApiNoticeBanner
             error={apiError}
-            onRetry={() => void loadGenRankData()}
+            onRetry={() => void loadGenRankData(true)}
             fallbackLabel={
               isFallbackSnapshot
                 ? UI_MESSAGES.SNAPSHOT_FALLBACK
@@ -1012,6 +1105,8 @@ export default function App() {
               nextSchedule={nextSchedule}
               isCandidateSaved={isCurrentCandidateSaved}
               onToggleCandidate={handleToggleCandidate}
+              graphAlternatives={graphAlternatives}
+              allowLiveEntityFetch={isLiveLoaded && !apiError}
             />
           </div>
         </div>
@@ -1035,12 +1130,23 @@ export default function App() {
           }}
         />
 
-        {/* GenRank Raw-Text Insights Section (3 factual cards) */}
+        {/* GenRank API v2 Insights Section: (A) /citations, (B) /history, (C) /graph + Raw-Text Facts */}
         <GenRankInsightsPanel
           insights={insights}
           weekStart={weekStart}
           isLive={isLiveLoaded}
           isFallback={isFallbackSnapshot}
+          isSnapshotPrimary={isSnapshotPrimary}
+          carName={activeSpace.name}
+          allRows={allEvaluatedRows}
+          selectedRow={selectedRow}
+          graphAlternatives={graphAlternatives}
+          onSelectAlternative={(rowKey) => {
+            setSelectedRowKey(rowKey);
+            const el = document.getElementById('step-3-result');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            showToast('선택한 대안 모델 판정을 불러왔습니다.');
+          }}
         />
 
         {/* Source Distinction & Static Route Links Footer */}

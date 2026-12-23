@@ -287,6 +287,47 @@ export async function fetchGenRankMatrix(
   return requestJson(`/api/matrix?${params.toString()}`);
 }
 
+export async function fetchGenRankCitations(
+  categoryKey: string,
+  limit = 20,
+  urls = 3,
+): Promise<FetchResult<unknown>> {
+  const params = new URLSearchParams({
+    key: categoryKey,
+    limit: String(limit),
+    urls: String(urls),
+  });
+  return requestJson(`/api/citations?${params.toString()}`);
+}
+
+export async function fetchGenRankHistory(
+  categoryKey: string,
+  weeks = 12,
+  top = 50,
+): Promise<FetchResult<unknown>> {
+  const params = new URLSearchParams({
+    key: categoryKey,
+    weeks: String(weeks),
+    top: String(top),
+  });
+  return requestJson(`/api/history?${params.toString()}`);
+}
+
+export async function fetchGenRankGraph(
+  categoryKey: string,
+  nodes = 50,
+  minAnswers = 2,
+  domains = 10,
+): Promise<FetchResult<unknown>> {
+  const params = new URLSearchParams({
+    key: categoryKey,
+    nodes: String(nodes),
+    min_answers: String(minAnswers),
+    domains: String(domains),
+  });
+  return requestJson(`/api/graph?${params.toString()}`);
+}
+
 export async function fetchGenRankQuestionResults(
   slugs: string[],
   categoryKey?: string,

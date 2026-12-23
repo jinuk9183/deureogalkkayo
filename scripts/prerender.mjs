@@ -160,6 +160,60 @@ const swapExampleHtml = swapExample
 
 function buildInsightsHtml(insights) {
   const parts = [];
+
+  // (A) /citations
+  if (insights?.citations && (insights.citations.totalCitations > 0 || insights.citations.domains?.length > 0)) {
+    const c = insights.citations;
+    const typeText = Array.isArray(c.types) && c.types.length > 0
+      ? c.types.slice(0, 6).map((t) => `${escapeHtml(t.label)} ${escapeHtml(t.pct)}%`).join(' · ')
+      : '';
+    const domainItems = Array.isArray(c.domains) && c.domains.length > 0
+      ? `<ul>${c.domains.slice(0, 5).map((d) => {
+          const url = d.urls?.[0]?.url;
+          const label = url
+            ? `<a href="${escapeHtml(url)}">${escapeHtml(d.domain)}</a>`
+            : escapeHtml(d.domain);
+          return `<li>${label} (${escapeHtml(d.count)}회${d.pct !== undefined ? ` · ${escapeHtml(d.pct)}%` : ''})</li>`;
+        }).join('')}</ul>`
+      : '';
+    parts.push(
+      `<article><h3>A · 출처 인용 해부 (/citations)</h3>` +
+        `<p>블로그·커뮤니티 ${escapeHtml(c.blogCommunityPct)}% vs 공식·레퍼런스 ${escapeHtml(c.officialRefPct)}%` +
+        (typeText ? ` (${typeText})` : '') + `</p>` +
+        domainItems +
+        `<p><a href="${escapeHtml(c.genrankUrl || `${GENRANK_URL}/sources`)}">genrank.com/ko-kr/sources</a></p>` +
+        `</article>`,
+    );
+  }
+
+  // (B) /history
+  if (insights?.history && Array.isArray(insights.history.entities) && insights.history.entities.length > 0) {
+    const h = insights.history;
+    const risersText = Array.isArray(h.risers) && h.risers.length > 0
+      ? h.risers.slice(0, 3).map((e) => `${escapeHtml(e.name)} ▲${escapeHtml(e.weeklyDelta)}`).join(' · ')
+      : '변동 없음';
+    const fallersText = Array.isArray(h.fallers) && h.fallers.length > 0
+      ? h.fallers.slice(0, 3).map((e) => `${escapeHtml(e.name)} ▼${escapeHtml(Math.abs(e.weeklyDelta || 0))}`).join(' · ')
+      : '변동 없음';
+    parts.push(
+      `<article><h3>B · 주간 순위 변동 (/history)</h3>` +
+        `<p>최근 ${escapeHtml(h.weeks?.length || 0)}주 기준 — 지난주 급상승: ${risersText} / 급락: ${fallersText}</p>` +
+        `<p><a href="${escapeHtml(h.genrankUrl || `${GENRANK_URL}/c/products-baby-strollers`)}">순위 추이 출처 (GenRank.com)</a></p>` +
+        `</article>`,
+    );
+  }
+
+  // (C) /graph
+  if (insights?.graph && Array.isArray(insights.graph.edges) && insights.graph.edges.length > 0) {
+    const g = insights.graph;
+    const edgeList = g.edges.slice(0, 4).map((e) => `<li>${escapeHtml(e.sourceName)} ↔ ${escapeHtml(e.targetName)} (${escapeHtml(e.answers)}건)</li>`).join('');
+    parts.push(
+      `<article><h3>C · AI 동반 추천 통과 대안 (/graph)</h3><ul>${edgeList}</ul>` +
+        `<p><a href="${escapeHtml(g.genrankUrl || `${GENRANK_URL}/c/products-baby-strollers`)}">연관 그래프 출처 (GenRank.com)</a></p>` +
+        `</article>`,
+    );
+  }
+
   if (insights?.sample_count > 0 && insights.keyword_match) {
     const noSpecPct = insights.no_numeric_spec?.pct ?? 0;
     const noSpecCount = insights.no_numeric_spec?.count ?? 0;
@@ -200,7 +254,7 @@ function buildInsightsHtml(insights) {
   }
 
   if (parts.length === 0) {
-    return `<p>실시간 GenRank AI 원문(response_text) 분석은 API 키가 연결된 빌드·배포 환경에서 최신 측정 주 기준으로 자동 표시됩니다.</p>`;
+    return `<p>일요일 자동 갱신 대기 · GitHub Actions 수동 실행 시 5개 API 실데이터 표시</p>`;
   }
   return parts.join('\n');
 }

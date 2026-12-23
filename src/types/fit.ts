@@ -167,6 +167,86 @@ export interface GenRankModelVariance {
   genrankUrl: string;
 }
 
+export interface GenRankCitationTypeStat {
+  type: string;
+  label: string;
+  count: number;
+  pct: number;
+}
+
+export interface GenRankCitationDomain {
+  domain: string;
+  type?: string;
+  count: number;
+  pct?: number;
+  urls: Array<{ url: string; title?: string; count?: number }>;
+}
+
+export interface GenRankCitationsInsight {
+  categoryKey: string;
+  categoryName: string;
+  weekStart: string | null;
+  totalCitations: number;
+  types: GenRankCitationTypeStat[];
+  blogCommunityPct: number;
+  officialRefPct: number;
+  domains: GenRankCitationDomain[];
+  genrankUrl: string;
+}
+
+export interface GenRankHistoryPoint {
+  week: string;
+  rank: number | null;
+  score?: number | null;
+  mentionRate?: number | null;
+}
+
+export interface GenRankHistoryEntity {
+  id: string;
+  slug?: string;
+  name: string;
+  categoryKey: string;
+  latestRank: number | null;
+  prevRank: number | null;
+  weeklyDelta: number | null; // positive = climbed up (e.g. #8 -> #3 => +5)
+  trend12wDelta: number | null; // positive = climbed up over available weeks
+  points: GenRankHistoryPoint[];
+  genrankUrl: string;
+}
+
+export interface GenRankHistoryInsight {
+  weeks: string[];
+  entities: GenRankHistoryEntity[];
+  risers: GenRankHistoryEntity[];
+  fallers: GenRankHistoryEntity[];
+  genrankUrl: string;
+}
+
+export interface GenRankGraphNode {
+  id: string;
+  slug?: string;
+  name: string;
+  type?: string;
+  count?: number;
+  categoryKey: string;
+}
+
+export interface GenRankGraphEdge {
+  source: string;
+  target: string;
+  sourceName: string;
+  targetName: string;
+  answers: number;
+  weight?: number;
+  categoryKey: string;
+}
+
+export interface GenRankGraphInsight {
+  nodes: GenRankGraphNode[];
+  edges: GenRankGraphEdge[];
+  genrankUrl: string;
+}
+
 export interface GenRankInsights {
   sample_count: number;
   analyzed_week_start: string | null;
@@ -186,6 +266,12 @@ export interface GenRankInsights {
   } | null;
   contradictions: GenRankContradiction[];
   model_variance: GenRankModelVariance[];
+  citations?: GenRankCitationsInsight | null;
+  citations_by_category?: Record<string, GenRankCitationsInsight>;
+  history?: GenRankHistoryInsight | null;
+  history_by_category?: Record<string, GenRankHistoryInsight>;
+  graph?: GenRankGraphInsight | null;
+  graph_by_category?: Record<string, GenRankGraphInsight>;
 }
 
 export interface GenRankSnapshotCategory {
@@ -196,6 +282,9 @@ export interface GenRankSnapshotCategory {
   rankings: GenRankRankingItem[];
   questions: GenRankQuestion[];
   matrix: unknown;
+  citations?: unknown;
+  history?: unknown;
+  graph?: unknown;
 }
 
 export interface GenRankSnapshot {

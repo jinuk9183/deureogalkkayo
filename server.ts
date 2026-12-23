@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import categoriesHandler from './api/categories.ts';
+import citationsHandler from './api/citations.ts';
 import entityHandler from './api/entity.ts';
+import graphHandler from './api/graph.ts';
+import historyHandler from './api/history.ts';
 import matrixHandler from './api/matrix.ts';
 import questionResultsHandler from './api/question-results.ts';
 import questionsHandler from './api/questions.ts';
@@ -83,6 +86,18 @@ async function startServer(): Promise<void> {
     await questionResultsHandler({ method: req.method, query: toQueryRecord(req) }, res);
   });
 
+  app.get('/api/citations', async (req: Request, res: Response) => {
+    await citationsHandler({ method: req.method, query: toQueryRecord(req) }, res);
+  });
+
+  app.get('/api/history', async (req: Request, res: Response) => {
+    await historyHandler({ method: req.method, query: toQueryRecord(req) }, res);
+  });
+
+  app.get('/api/graph', async (req: Request, res: Response) => {
+    await graphHandler({ method: req.method, query: toQueryRecord(req) }, res);
+  });
+
   app.get('/api/entity', async (req: Request, res: Response) => {
     await entityHandler({ method: req.method, query: toQueryRecord(req) }, res);
   });
@@ -93,7 +108,7 @@ async function startServer(): Promise<void> {
       code: 'not_found',
       status: 404,
       message: '존재하지 않는 API 경로입니다.',
-      hint: '지원 경로: /api/runs, /api/categories, /api/rankings, /api/questions, /api/matrix, /api/question-results, /api/entity',
+      hint: '지원 경로: /api/runs, /api/categories, /api/rankings, /api/citations, /api/history, /api/graph, /api/questions, /api/matrix, /api/question-results, /api/entity',
     });
   });
 

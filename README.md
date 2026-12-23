@@ -70,7 +70,26 @@
 | API 실패 | `API_ERROR_TITLE` | 실시간 GenRank 순위 조회에 실패했습니다. |
 | 재시도 버튼 | `RETRY_LABEL` | 다시 시도 |
 | 스냅샷 폴백 | `SNAPSHOT_FALLBACK` | 지난 주차 자료로 표시하고 있습니다. 실시간 연결이 복구되면 최신 측정 주를 자동으로 확인합니다. |
-| 대기 안내 | `AWAITING_SNAPSHOT` | 실시간 GenRank 원문 분석은 API 키가 연결된 환경에서 자동으로 표시됩니다. 지금은 제조사 공식 제원과 차종 참고치로 즉시 판정할 수 있습니다. |
+| 대기 안내 | `AWAITING_SNAPSHOT` | 일요일 자동 갱신 대기 · GitHub Actions 수동 실행 시 5개 API 실데이터 표시 |
+
+---
+
+## 사용하는 GenRank.com API v2 경로
+
+스냅샷 우선(Snapshot-first) 아키텍처로 평소 방문자는 `data/genrank-snapshot.json`을 즉시 읽어 **런타임 HTTP 429가 발생하지 않습니다**. 아래 경로는 주간 자동 갱신 워크플로우(`.github/workflows/update-genrank-snapshot.yml`, 매주 일요일 03:00 UTC / KST 12:00 + 수동 `workflow_dispatch`) 및 스냅샷이 비어 있거나 오래된 경우에만 `/api/*` 서버리스 프록시를 통해 최소 호출(일일 100회 한도 내 약 15회/주)됩니다.
+
+| 엔드포인트 | 프록시 경로 | 활용 내용 |
+|---|---|---|
+| `GET /runs?language=ko` | `/api/runs` | 최신 완료(`completed`) 측정 주 `week_start` 감지 |
+| `GET /categories/{key}/rankings?language=ko&limit=50` | `/api/rankings` | 유모차·캠핑용품 추천 순위 결합 |
+| `GET /categories/{key}/citations?language=ko&limit=20&urls=3` | `/api/citations` | **(A) 출처 인용 해부**: 유형 비율(`types`), Top 5 도메인(`domains`), 출처 URL(`urls`) |
+| `GET /categories/{key}/history?language=ko&weeks=12&top=50` | `/api/history` | **(B) 주간 순위 변동**: 12주 `weeks` · `entities[].points[]` 급상승/급락 및 통과 모델 상승 하이라이트 |
+| `GET /categories/{key}/graph?language=ko&nodes=50&min_answers=2&domains=10` | `/api/graph` | **(C) AI 동반 추천 통과 대안**: `edges[].answers` 기반 공출현 통과 모델 추천 |
+| `GET /categories/{key}/matrix?language=ko&limit=50` | `/api/matrix` | AI 모델별 언급 편차 분석 |
+| `GET /categories/{key}/questions?language=ko&limit=50` | `/api/questions` | 카테고리 대표 질문 및 `slug` 목록 수집 |
+| `GET /questions/results?slugs=...&language=ko` | `/api/question-results` | 실제 `response_text` 키워드·수치 누락·공식 치수 대조 사례 분석 |
+
+- 자동 갱신 워크플로우: `.github/workflows/update-genrank-snapshot.yml` (`secrets.GENRANK_API_KEY` 사용, 같은 `week_start`일 때 재호출 생략)
 
 ---
 
@@ -87,10 +106,15 @@
 ## 디렉터리 구조
 
 ```text
+.github/workflows/
+  update-genrank-snapshot.yml  매주 일요일 03:00 UTC 자동 갱신 (+ workflow_dispatch 수동 실행)
 api/                        Vercel 서버리스 프록시 (GENRANK_API_KEY 서버 전용)
   _genrank.ts               공통 allowlist fetch / limit·slug 검증
   runs.ts                   GET /runs?language=ko
   rankings.ts               GET /categories/{key}/rankings?language=ko&limit=50
+  citations.ts              GET /categories/{key}/citations?language=ko&limit=20&urls=3
+  history.ts                GET /categories/{key}/history?language=ko&weeks=12&top=50
+  graph.ts                  GET /categories/{key}/graph?language=ko&nodes=50&min_answers=2&domains=10
   questions.ts              GET /categories/{key}/questions?language=ko&limit=50
   matrix.ts                 GET /categories/{key}/matrix?language=ko&limit=50
   question-results.ts       GET /questions/results?slugs=...&language=ko (최대 50)
@@ -98,16 +122,17 @@ api/                        Vercel 서버리스 프록시 (GENRANK_API_KEY 서�
 data/
   cars.json                 22개 차종 트렁크 참고치 (앱·SSG 단일 원본)
   official-specs.json       38개 품목(공식 32 + 참고 6) 치수 및 제조사 URL
-  genrank-snapshot.json     최신 주차 GenRank 원문 스냅샷 (fetch:snapshot 갱신)
+  genrank-snapshot.json     최신 주차 GenRank v2 스냅샷 v3 (주간 자동 갱신)
 scripts/
-  fetch-genrank-snapshot.mjs  실제 GenRank v2 원문 수집·분석 후 snapshot 저장
+  fetch-genrank-snapshot.mjs  실제 GenRank v2 원문·인용·추이·그래프 수집 후 snapshot 저장
   prerender.mjs               빌드 시 홈 + /car/{id} 22개 + /item/{id} 38개 + sitemap.xml 생성
 src/
   lib/fitEngine.ts          6방향 회전 + 입구 통과 판정 + 한국어 조사(이/가) 처리
   lib/realFindings.ts       대표 5개 차종 통과율·기내 반입 검증·교체 예시·.ics 생성
   lib/genrankAnalyzer.ts    response_text / matrix 결정론적 분석기 (categoryKey 엄격 매칭)
+  lib/genrankInsightsV2.ts  citations / history / graph 파싱 및 통과 대안 매칭기
   lib/messages.ts           빈 결과·지연·오류·폴백 안내 문구 중앙 관리
-  components/               IsometricFitSvg, FitBlueprintSvg, SpaceSelector, Step3ResultPanel, RealFindingsPanel, CompareTray 등
+  components/               IsometricFitSvg, FitBlueprintSvg, SpaceSelector, Step3ResultPanel, RealFindingsPanel, GenRankInsightsPanel, CompareTray 등
 public/
   og-image.png              공유 카드 대표 이미지 (1200×630)
   screenshots/              모바일 검증 스크린샷 저장 폴더 안내

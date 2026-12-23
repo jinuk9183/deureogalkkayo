@@ -20,6 +20,7 @@ import {
   withSubjectParticle,
 } from '../lib/fitEngine.ts';
 import { fetchGenRankEntity, GENRANK_PUBLIC_URL } from '../lib/genrankClient.ts';
+import type { GraphPassingAlternative } from '../lib/genrankInsightsV2.ts';
 import { buildMeasurementIcs, type NextMeasurementSchedule } from '../lib/realFindings.ts';
 import type {
   ApiErrorInfo,
@@ -58,6 +59,8 @@ interface Step3ResultPanelProps {
   nextSchedule: NextMeasurementSchedule;
   isCandidateSaved: boolean;
   onToggleCandidate: (row: EvaluatedRow) => void;
+  graphAlternatives?: GraphPassingAlternative[];
+  allowLiveEntityFetch?: boolean;
 }
 
 const BIG_STAMP: Record<EvaluatedRow['fit']['verdict'], { label: string; className: string }> = {
@@ -118,6 +121,8 @@ export function Step3ResultPanel({
   nextSchedule,
   isCandidateSaved,
   onToggleCandidate,
+  graphAlternatives = [],
+  allowLiveEntityFetch = false,
 }: Step3ResultPanelProps) {
   const blueprintWrapRef = useRef<HTMLDivElement>(null);
   const [showTable, setShowTable] = useState(false);
@@ -161,9 +166,16 @@ export function Step3ResultPanel({
   ]);
 
   useEffect(() => {
-    if (!row || !row.isGenRank || !row.entityId || row.entityId.startsWith('row-')) {
+    if (
+      !allowLiveEntityFetch ||
+      !row ||
+      !row.isGenRank ||
+      !row.entityId ||
+      row.entityId.startsWith('row-')
+    ) {
       setEntityDetail(null);
       setEntityError(null);
+      setEntityLoading(false);
       return;
     }
     if (entityDetail && entityDetail.id === row.entityId) return;
@@ -180,7 +192,7 @@ export function Step3ResultPanel({
     return () => {
       cancelled = true;
     };
-  }, [row?.entityId, row?.isGenRank]);
+  }, [allowLiveEntityFetch, row?.entityId, row?.isGenRank]);
 
   if (!row) {
     return (
@@ -380,10 +392,12 @@ export function Step3ResultPanel({
     onActionToast(`다음 측정 주(${nextSchedule.dateStr}) 캘린더(.ics)를 저장했습니다.`);
   };
 
+  const primaryGraphAlt = graphAlternatives[0] || null;
+  const preferredAltRow = primaryGraphAlt ? primaryGraphAlt.row : alternativeRow;
   const showAlternativeCta =
-    alternativeRow &&
+    preferredAltRow &&
     (displayVerdict === 'no' || displayVerdict === 'tight') &&
-    alternativeRow.rowKey !== row.rowKey;
+    preferredAltRow.rowKey !== row.rowKey;
 
   return (
     <section
@@ -483,37 +497,44 @@ export function Step3ResultPanel({
       </div>
 
       {/* 1-Click Passing Alternative CTA when Tight or No */}
-      {showAlternativeCta && alternativeRow && (
+      {showAlternativeCta && preferredAltRow && (
         <div className="border border-[#1B5E3C] bg-[#1B5E3C]/[0.04] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#1B5E3C]">
-              <span>같은 카테고리 통과 대안</span>
-              {alternativeRow.isGenRank && (
-                <span className="font-mono border border-[#1B5E3C]/50 px-1 py-0.2">
-                  GenRank #{alternativeRow.rank}
+              <span>
+                {primaryGraphAlt ? 'AI 동반 추천 통과 대안' : '같은 카테고리 통과 대안'}
+              </span>
+              {primaryGraphAlt && (
+                <span className="font-mono border border-[#1B5E3C]/60 bg-[#FFFFFF] px-1 py-0.2">
+                  동반 언급 {primaryGraphAlt.answers}건
                 </span>
               )}
-              {alternativeRow.fit.best && (
+              {preferredAltRow.isGenRank && (
+                <span className="font-mono border border-[#1B5E3C]/50 px-1 py-0.2">
+                  GenRank #{preferredAltRow.rank}
+                </span>
+              )}
+              {preferredAltRow.fit.best && (
                 <span className="font-mono tabular-nums">
-                  여유 {formatCm(alternativeRow.fit.best.minMargin, true)}
+                  여유 {formatCm(preferredAltRow.fit.best.minMargin, true)}
                 </span>
               )}
             </div>
             <div className="text-[13px] font-bold text-[#1A1A18] break-keep">
-              {alternativeRow.brand} {alternativeRow.modelName !== '치수 미등록' ? alternativeRow.modelName : ''}
+              {preferredAltRow.brand} {preferredAltRow.modelName !== '치수 미등록' ? preferredAltRow.modelName : ''}
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <button
               type="button"
-              onClick={() => onSelectAlternative(alternativeRow.rowKey)}
+              onClick={() => onSelectAlternative(preferredAltRow.rowKey)}
               className="inline-flex items-center gap-1.5 h-9 px-3 bg-[#1B5E3C] text-[#FFFFFF] text-[12px] font-medium hover:bg-[#154A2F] cursor-pointer rounded-[2px] whitespace-nowrap"
             >
               <ArrowRightLeft className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
               통과하는 대체 모델로 바꾸기
             </button>
             <a
-              href={alternativeRow.genrankUrl || GENRANK_PUBLIC_URL}
+              href={preferredAltRow.genrankUrl || GENRANK_PUBLIC_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="text-[11px] text-[#63615A] hover:text-[#1A1A18] underline underline-offset-2 whitespace-nowrap"

@@ -9,9 +9,9 @@ export const UI_MESSAGES = {
   API_ERROR_TITLE: '실시간 GenRank 순위 조회에 실패했습니다.',
   API_ERROR_HINT: '네트워크 또는 서버 상태를 확인한 뒤 다시 시도해 주세요. 공식 제원 및 직접 치수 판정은 계속 이용할 수 있습니다.',
   SNAPSHOT_FALLBACK: '지난 주차 자료로 표시하고 있습니다. 실시간 연결이 복구되면 최신 측정 주를 자동으로 확인합니다.',
-  AWAITING_SNAPSHOT: '실시간 GenRank 원문 분석은 API 키가 연결된 환경에서 자동으로 표시됩니다. 지금은 제조사 공식 제원과 차종 참고치로 즉시 판정할 수 있습니다.',
+  AWAITING_SNAPSHOT: '일요일 자동 갱신 대기 · GitHub Actions 수동 실행 시 5개 API 실데이터 표시',
   RETRY_LABEL: '다시 시도',
-  NO_INSIGHT_DATA: '아직 분석된 GenRank AI 답변 원문(response_text)이 없습니다. API 키 연결 환경에서 최신 주차 원문을 분석해 표시합니다.',
+  NO_INSIGHT_DATA: '일요일 자동 갱신 대기 · GitHub Actions 수동 실행 시 5개 API 실데이터 표시',
   DIRECT_MEASURE_PROMPT: '치수를 직접 입력하면 즉시 입체 투시(3D)와 단면 도면으로 판정합니다.',
-  SOURCE_DISTINCTION: 'GenRank API 자료(AI 추천 순위·원문 답변)와 제조사 공식 치수(data/official-specs.json) 및 차종 참고치를 구분 표기합니다.',
+  SOURCE_DISTINCTION: 'GenRank API 자료(AI 추천 순위·출처 인용·주간 추이·동반 추천·원문 답변)와 제조사 공식 치수(data/official-specs.json) 및 차종 참고치를 구분 표기합니다.',
 } as const;
