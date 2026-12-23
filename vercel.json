@@ -8,9 +8,20 @@
       ]
     }
   ],
+  "redirects": [
+    { "source": "/item/stokke-yoyo3", "destination": "/item/stroller-yoyo3", "permanent": true },
+    { "source": "/item/stokke-yoyo2", "destination": "/item/stroller-yoyo2", "permanent": true },
+    { "source": "/item/bugaboo-dragonfly", "destination": "/item/stroller-dragonfly", "permanent": true },
+    { "source": "/item/bugaboo-fox5", "destination": "/item/stroller-fox5", "permanent": true },
+    { "source": "/item/bugaboo-butterfly", "destination": "/item/stroller-butterfly", "permanent": true },
+    { "source": "/item/cybex-priam", "destination": "/item/stroller-priam", "permanent": true },
+    { "source": "/item/joolz-aer-plus", "destination": "/item/stroller-joolz-aer-plus", "permanent": true }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
+    { "source": "/car/:slug/", "destination": "/car/:slug/index.html" },
     { "source": "/car/:slug", "destination": "/car/:slug/index.html" },
+    { "source": "/item/:slug/", "destination": "/item/:slug/index.html" },
     { "source": "/item/:slug", "destination": "/item/:slug/index.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

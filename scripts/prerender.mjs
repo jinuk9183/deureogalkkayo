@@ -116,9 +116,54 @@ const avanteRowsHtml = specs
   })
   .join('');
 
-const insightSummaryHtml = snapshot.insights?.sample_count > 0 && snapshot.insights.keyword_match
-  ? `<p>분석 원문 ${escapeHtml(snapshot.insights.sample_count)}건 중 트렁크·접이 키워드 포함 ${escapeHtml(snapshot.insights.keyword_match.pct)}%, 수치 누락 ${escapeHtml(snapshot.insights.no_numeric_spec?.pct ?? 0)}%.</p>`
-  : `<p>실시간 GenRank AI 원문(response_text) 분석은 API 키 연결 환경에서 최신 측정 주 기준으로 표시됩니다.</p>`;
+function buildInsightsHtml(insights) {
+  const parts = [];
+  if (insights?.sample_count > 0 && insights.keyword_match) {
+    const noSpecPct = insights.no_numeric_spec?.pct ?? 0;
+    const noSpecCount = insights.no_numeric_spec?.count ?? 0;
+    const kwUrl = insights.keyword_match.sample_url;
+    parts.push(
+      `<article><h3>01 · 키워드 및 수치 누락</h3>` +
+        `<p>분석 원문 ${escapeHtml(insights.sample_count)}건 중 트렁크·접이·컴팩트 키워드 포함 ${escapeHtml(insights.keyword_match.pct)}% (${escapeHtml(insights.keyword_match.count)}/${escapeHtml(insights.keyword_match.total)}건), ` +
+        `실제 cm·mm·kg 수치 없이 추천 ${escapeHtml(noSpecPct)}% (${escapeHtml(noSpecCount)}/${escapeHtml(insights.keyword_match.total)}건).</p>` +
+        (kwUrl ? `<p><a href="${escapeHtml(kwUrl)}">질문 원문 보기 (GenRank.com)</a></p>` : '') +
+        `</article>`,
+    );
+  }
+
+  if (Array.isArray(insights?.contradictions) && insights.contradictions.length > 0) {
+    const c = insights.contradictions[0];
+    parts.push(
+      `<article><h3>02 · 공식 치수 대조 사례</h3>` +
+        `<p><strong>${escapeHtml(c.brand)} ${escapeHtml(c.modelName)}</strong> — ${escapeHtml(c.carName)} 기준 ${escapeHtml(c.limitingFactor)} ${escapeHtml(formatCm(c.openingMarginCm, true))} (공식: ${escapeHtml(formatDims3D(c.specDims))})</p>` +
+        `<blockquote>"${escapeHtml(c.excerpt)}" — ${escapeHtml(c.aiModel)}</blockquote>` +
+        (c.genrankUrl ? `<p><a href="${escapeHtml(c.genrankUrl)}">응답 원문 보기 (GenRank.com)</a></p>` : '') +
+        `</article>`,
+    );
+  }
+
+  if (Array.isArray(insights?.model_variance) && insights.model_variance.length > 0) {
+    const rows = insights.model_variance.slice(0, 2).map((mv) => {
+      const detail = Array.isArray(mv.models) && mv.models.length > 0
+        ? mv.models.slice(0, 4).map((m) => `${escapeHtml(m.name)} ${escapeHtml(m.mentions)}/${escapeHtml(m.trials)}`).join(' · ')
+        : `최다 ${escapeHtml(mv.topModel)} ${escapeHtml(mv.topValue)}${escapeHtml(mv.unit)} · 최소 ${escapeHtml(mv.lowModel)} ${escapeHtml(mv.lowValue)}${escapeHtml(mv.unit)}`;
+      return `<li><strong>${mv.rank ? `#${escapeHtml(mv.rank)} ` : ''}${escapeHtml(mv.entity)}</strong> (격차 ${escapeHtml(mv.spread)}${escapeHtml(mv.unit)}): ${detail}</li>`;
+    }).join('');
+    const mvUrl = insights.model_variance[0]?.genrankUrl;
+    parts.push(
+      `<article><h3>03 · AI 모델별 언급 편차</h3><ul>${rows}</ul>` +
+        (mvUrl ? `<p><a href="${escapeHtml(mvUrl)}">순위 매트릭스 출처 (GenRank.com)</a></p>` : '') +
+        `</article>`,
+    );
+  }
+
+  if (parts.length === 0) {
+    return `<p>실시간 GenRank AI 원문(response_text) 분석은 API 키가 연결된 빌드·배포 환경에서 최신 측정 주 기준으로 자동 표시됩니다.</p>`;
+  }
+  return parts.join('\n');
+}
+
+const insightSummaryHtml = buildInsightsHtml(snapshot.insights);
 
 const homeBody = `
 <main style="max-width:960px;margin:0 auto;padding:24px;font-family:sans-serif;color:#1A1A18;background:#F4F2EC;">
@@ -129,7 +174,7 @@ const homeBody = `
   <section><h2>아반떼 CN7 기준 주요 품목 적재 판정표 (참고치)</h2>
   <table><thead><tr><th>제품</th><th>치수</th><th>판정</th><th>최소 여유</th></tr></thead><tbody>${avanteRowsHtml}</tbody></table></section>
   <section><h2>지원 차종 22종</h2><ul>${cars.map((c) => `<li><a href="/car/${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.group)}) — 내부 ${escapeHtml(c.interior.width)}×${escapeHtml(c.interior.depth)}×${escapeHtml(c.interior.height)} cm</a></li>`).join('')}</ul></section>
-  <section><h2>공식·참고 제원 18종</h2><ul>${specs.map((s) => `<li><a href="/item/${escapeHtml(s.id)}">${escapeHtml(s.brand)} ${escapeHtml(s.modelName)} — ${escapeHtml(formatDims3D(s.dimensions))}</a></li>`).join('')}</ul></section>
+  <section><h2>공식·참고 제원 ${specs.length}종 (공식 ${specs.filter((s) => s.status === 'official').length} · 참고 ${specs.filter((s) => s.status !== 'official').length})</h2><ul>${specs.map((s) => `<li><a href="/item/${escapeHtml(s.id)}">${escapeHtml(s.brand)} ${escapeHtml(s.modelName)} — ${escapeHtml(formatDims3D(s.dimensions))}</a></li>`).join('')}</ul></section>
 </main>`;
 
 fs.writeFileSync(
@@ -182,7 +227,7 @@ for (const car of cars) {
     path.join(outDir, 'index.html'),
     injectPage(template, {
       title: `${car.name} 트렁크 유모차·캠핑용품 들어갈까요? | 들어갈까요?`,
-      description: `${car.name}(내부 ${car.interior.width}×${car.interior.depth}×${car.interior.height}cm, 입구 ${car.opening.width}×${car.opening.height}cm) 트렁크에 유모차·카시트·캠핑용품 18종이 들어가는지 판정한 결과입니다.`,
+      description: `${car.name}(내부 ${car.interior.width}×${car.interior.depth}×${car.interior.height}cm, 입구 ${car.opening.width}×${car.opening.height}cm) 트렁크에 유모차·카시트·캠핑용품·캐리어 ${specs.length}종이 들어가는지 판정한 결과입니다.`,
       canonicalPath: relPath,
       bodyHtml,
       jsonLd: {
@@ -191,7 +236,7 @@ for (const car of cars) {
         name: `${car.name} 트렁크 적재 판정`,
         url: `${SITE_URL}${relPath}`,
         inLanguage: 'ko',
-        description: `${car.name} 트렁크 기준 유모차·카시트·캠핑용품 18종 실측·참고 판정표`,
+        description: `${car.name} 트렁크 기준 유모차·카시트·캠핑용품·캐리어 ${specs.length}종 실측·참고 판정표`,
       },
     }),
     'utf8',
@@ -256,4 +301,15 @@ ${sitemapUrls.map((u) => `  <url><loc>${escapeHtml(u)}</loc><lastmod>${today}</l
 fs.writeFileSync(path.join(distDir, 'sitemap.xml'), sitemapXml, 'utf8');
 fs.writeFileSync(path.join(rootDir, 'public/sitemap.xml'), sitemapXml, 'utf8');
 
-console.log(`Prerender complete: 1 home + ${cars.length} car pages + ${specs.length} item pages = ${sitemapUrls.length} sitemap URLs.`);
+// Verify every sitemap route exists as a prerendered static HTML file
+for (const fullUrl of sitemapUrls) {
+  const rel = fullUrl.replace(SITE_URL, '').replace(/^\/+|\/+$/g, '');
+  const expectedFile = rel
+    ? path.join(distDir, rel, 'index.html')
+    : path.join(distDir, 'index.html');
+  if (!fs.existsSync(expectedFile)) {
+    throw new Error(`Prerender verification failed: missing ${expectedFile}`);
+  }
+}
+
+console.log(`Prerender complete: 1 home + ${cars.length} car pages + ${specs.length} item pages = ${sitemapUrls.length} verified sitemap URLs.`);

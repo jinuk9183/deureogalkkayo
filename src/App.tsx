@@ -98,6 +98,16 @@ function loadCarMemory(): CarMemoryState | null {
   }
 }
 
+const ITEM_SLUG_ALIASES: Record<string, string> = {
+  'stokke-yoyo3': 'stroller-yoyo3',
+  'stokke-yoyo2': 'stroller-yoyo2',
+  'bugaboo-dragonfly': 'stroller-dragonfly',
+  'bugaboo-fox5': 'stroller-fox5',
+  'bugaboo-butterfly': 'stroller-butterfly',
+  'cybex-priam': 'stroller-priam',
+  'joolz-aer-plus': 'stroller-joolz-aer-plus',
+};
+
 function parseRouteHints(): { carSlug: string | null; itemSlug: string | null } {
   const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
@@ -108,6 +118,10 @@ function parseRouteHints(): { carSlug: string | null; itemSlug: string | null } 
   if (carMatch) carSlug = decodeURIComponent(carMatch[1]);
   const itemMatch = path.match(/^\/item\/([^/?#]+)/);
   if (itemMatch) itemSlug = decodeURIComponent(itemMatch[1]);
+
+  if (itemSlug && ITEM_SLUG_ALIASES[itemSlug]) {
+    itemSlug = ITEM_SLUG_ALIASES[itemSlug];
+  }
 
   if (carSlug && !SPACE_PRESETS.some((c) => c.id === carSlug)) {
     carSlug = null;
@@ -345,11 +359,15 @@ export default function App() {
     const rows: EvaluatedRow[] = [];
     const matchedSpecIds = new Set<string>();
 
-    // 1. Live or snapshot GenRank ranked items
+    // 1. Live or snapshot GenRank ranked items (deduplicate EN/KR names matching the same specId)
     for (const cat of CORE_CATEGORIES) {
       const list = rankingsByCat[cat.key] || [];
-      for (const item of list) {
+      const sortedList = [...list].sort((a, b) => a.rank - b.rank);
+      for (const item of sortedList) {
         const matched = matchProductDimension(item.name, cat.name);
+        if (matched && matchedSpecIds.has(matched.id)) {
+          continue;
+        }
         if (matched) matchedSpecIds.add(matched.id);
 
         const rowKey = `gr:${cat.key}:${item.id}`;

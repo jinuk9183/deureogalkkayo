@@ -7,6 +7,13 @@ import {
   type ProxyResponse,
 } from './_genrank.ts';
 
+function clampWeeks(raw: string): string {
+  if (!raw) return '';
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1) return '';
+  return String(Math.min(parsed, 12));
+}
+
 export default async function handler(req: ProxyRequest, res: ProxyResponse): Promise<void> {
   const key = getSingleQueryParam(req.query, 'key');
   if (!validatePathSegment(key)) {
@@ -22,5 +29,9 @@ export default async function handler(req: ProxyRequest, res: ProxyResponse): Pr
   }
 
   const limit = clampLimit(getSingleQueryParam(req.query, 'limit'), 50, 50);
-  await proxyGenRankRequest(req, res, `/categories/${encodeURIComponent(key)}/matrix`, { limit });
+  const weeks = clampWeeks(getSingleQueryParam(req.query, 'weeks'));
+  const params: Record<string, string> = { limit };
+  if (weeks) params.weeks = weeks;
+
+  await proxyGenRankRequest(req, res, `/categories/${encodeURIComponent(key)}/matrix`, params);
 }

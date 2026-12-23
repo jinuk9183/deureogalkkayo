@@ -46,11 +46,11 @@ api/                        Vercel 서버리스 프록시 (GENRANK_API_KEY 서�
   categories.ts / entity.ts
 data/
   cars.json                 22개 차종 트렁크 참고치 (앱·SSG 단일 원본)
-  official-specs.json       18개 품목 공식/참고 치수 및 제조사 URL
+  official-specs.json       38개 품목(공식 32 + 참고 6) 치수 및 제조사 URL
   genrank-snapshot.json     최신 주차 GenRank 원문 스냅샷 (fetch:snapshot 갱신)
 scripts/
   fetch-genrank-snapshot.mjs  실제 GenRank v2 원문 수집·분석 후 snapshot 저장
-  prerender.mjs               빌드 시 홈 + /car/{id} 22개 + /item/{id} 18개 + sitemap.xml 생성
+  prerender.mjs               빌드 시 홈 + /car/{id} 22개 + /item/{id} 38개 + sitemap.xml 생성
 src/
   lib/fitEngine.ts          6방향 회전 + 입구 통과 판정 + 한국어 조사(이/가) 처리
   lib/genrankAnalyzer.ts    response_text / matrix 결정론적 분석기

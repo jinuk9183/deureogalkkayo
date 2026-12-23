@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
-    "build": "vite build && tsx scripts/prerender.mjs",
+    "build": "tsx scripts/fetch-genrank-snapshot.mjs --if-key && vite build && tsx scripts/prerender.mjs",
     "fetch:snapshot": "tsx scripts/fetch-genrank-snapshot.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",

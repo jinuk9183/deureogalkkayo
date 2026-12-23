@@ -383,9 +383,12 @@ export function Step3ResultPanel({
             <h2 className="text-[16px] sm:text-[18px] font-bold text-[#1A1A18] break-keep">
               {row.brand}
               {row.modelName !== '치수 미등록' && (
-                <span className="ml-1.5 text-[14px] font-normal text-[#63615A]">
-                  {row.modelName}
-                </span>
+                <>
+                  {' '}
+                  <span className="text-[14px] font-normal text-[#63615A]">
+                    {row.modelName}
+                  </span>
+                </>
               )}
             </h2>
             <p className="text-[11.5px] text-[#63615A] font-mono tabular-nums break-keep">

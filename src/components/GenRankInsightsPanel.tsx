@@ -174,17 +174,29 @@ export function GenRankInsightsPanel({
               </div>
               {insights.model_variance.length > 0 ? (
                 <div className="space-y-2.5">
-                  {insights.model_variance.slice(0, 3).map((mv) => (
-                    <div key={`${mv.entity}-${mv.topModel}`} className="space-y-0.5 border-b border-[#EAE7DF] last:border-b-0 pb-1.5 last:pb-0">
+                  {insights.model_variance.slice(0, 2).map((mv) => (
+                    <div key={`${mv.entity}-${mv.topModel}`} className="space-y-1 border-b border-[#EAE7DF] last:border-b-0 pb-2 last:pb-0">
                       <div className="flex items-center justify-between gap-2 text-[12px]">
-                        <span className="font-bold text-[#1A1A18] truncate">{mv.entity}</span>
+                        <span className="font-bold text-[#1A1A18] truncate">
+                          {mv.rank ? `#${mv.rank} ` : ''}{mv.entity}
+                        </span>
                         <span className="font-mono tabular-nums text-[11px] font-semibold text-[#1A1A18] shrink-0">
                           격차 {mv.spread}{mv.unit}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#63615A] font-mono tabular-nums">
-                        최다 {mv.topModel} {mv.topValue}{mv.unit} · 최소 {mv.lowModel} {mv.lowValue}{mv.unit}
-                      </div>
+                      {mv.models && mv.models.length > 0 ? (
+                        <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10.5px] text-[#63615A] font-mono tabular-nums">
+                          {mv.models.slice(0, 4).map((m) => (
+                            <span key={m.modelId} className="whitespace-nowrap">
+                              {m.name} {m.mentions}/{m.trials}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-[#63615A] font-mono tabular-nums">
+                          최다 {mv.topModel} {mv.topValue}{mv.unit} · 최소 {mv.lowModel} {mv.lowValue}{mv.unit}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

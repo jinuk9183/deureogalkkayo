@@ -141,14 +141,28 @@ export interface GenRankContradiction {
   genrankUrl: string;
 }
 
+export interface GenRankModelStat {
+  modelId: string;
+  name: string;
+  mentions: number;
+  trials: number;
+  rate: number;
+}
+
 export interface GenRankModelVariance {
   entity: string;
+  rank?: number;
   topModel: string;
   topValue: number;
+  topMentions?: number;
+  topTrials?: number;
   lowModel: string;
   lowValue: number;
+  lowMentions?: number;
+  lowTrials?: number;
   spread: number;
-  unit: '%' | '회';
+  unit: '%' | '%p' | '회';
+  models?: GenRankModelStat[];
   genrankUrl: string;
 }
 

@@ -97,6 +97,29 @@ async function startServer(): Promise<void> {
     });
   });
 
+  const ITEM_ALIASES: Record<string, string> = {
+    'stokke-yoyo3': 'stroller-yoyo3',
+    'stokke-yoyo2': 'stroller-yoyo2',
+    'bugaboo-dragonfly': 'stroller-dragonfly',
+    'bugaboo-fox5': 'stroller-fox5',
+    'bugaboo-butterfly': 'stroller-butterfly',
+    'cybex-priam': 'stroller-priam',
+    'joolz-aer-plus': 'stroller-joolz-aer-plus',
+  };
+
+  if (isProd) {
+    // Handle canonical redirects for item brand aliases identically to vercel.json
+    app.get('/item/:slug', (req: Request, res: Response, next) => {
+      const slug = req.params.slug;
+      const target = ITEM_ALIASES[slug];
+      if (target) {
+        res.redirect(301, `/item/${target}`);
+        return;
+      }
+      next();
+    });
+  }
+
   if (!isProd) {
     app.use((req: Request, res: Response, next) => {
       const p = req.path;

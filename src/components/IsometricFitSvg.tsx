@@ -268,7 +268,11 @@ export function IsometricFitSvg({
           <VerdictTag verdict={activeOrientation.verdict} compact />
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1" role="group" aria-label="입체 배치 방향 전환">
+        <div
+          className="grid grid-cols-4 gap-1 w-full sm:w-auto sm:inline-flex sm:flex-nowrap shrink-0"
+          role="group"
+          aria-label="입체 배치 방향 전환"
+        >
           {([
             ['best', '최적 배치'],
             ['upright', '세우기'],
@@ -283,7 +287,7 @@ export function IsometricFitSvg({
                   setPoseMode(key);
                   if (key === 'best') setRotated90(false);
                 }}
-                className={`h-7 px-2.5 text-[11px] border transition-colors cursor-pointer whitespace-nowrap rounded-[2px] ${
+                className={`h-7 px-1.5 sm:px-2.5 text-[10.5px] sm:text-[11px] border transition-colors cursor-pointer whitespace-nowrap rounded-[2px] text-center ${
                   active
                     ? 'border-[#1A1A18] bg-[#1A1A18] text-[#FFFFFF] font-medium'
                     : 'border-[#D9D5CA] bg-[#FFFFFF] text-[#63615A] hover:border-[#1A1A18] hover:text-[#1A1A18]'
@@ -296,7 +300,7 @@ export function IsometricFitSvg({
           <button
             type="button"
             onClick={() => setRotated90(!rotated90)}
-            className={`h-7 px-2.5 text-[11px] border transition-colors cursor-pointer whitespace-nowrap rounded-[2px] ${
+            className={`h-7 px-1.5 sm:px-2.5 text-[10.5px] sm:text-[11px] border transition-colors cursor-pointer whitespace-nowrap rounded-[2px] text-center ${
               rotated90
                 ? 'border-[#1A1A18] bg-[#F4F2EC] text-[#1A1A18] font-medium'
                 : 'border-[#D9D5CA] bg-[#FFFFFF] text-[#63615A] hover:border-[#1A1A18] hover:text-[#1A1A18]'
