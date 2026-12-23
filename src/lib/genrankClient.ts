@@ -289,13 +289,14 @@ export async function fetchGenRankMatrix(
 
 export async function fetchGenRankQuestionResults(
   slugs: string[],
+  categoryKey?: string,
 ): Promise<FetchResult<GenRankResponseSample[]>> {
   const valid = slugs.map((s) => s.trim()).filter(Boolean).slice(0, 50);
   if (valid.length === 0) return { ok: true, data: [] };
   const params = new URLSearchParams({ slugs: valid.join(',') });
   const res = await requestJson(`/api/question-results?${params.toString()}`);
   if (!res.ok) return res;
-  return { ok: true, data: extractResponseSamples(res.data) };
+  return { ok: true, data: extractResponseSamples(res.data, categoryKey) };
 }
 
 export async function fetchGenRankEntity(entityId: string): Promise<FetchResult<GenRankEntityDetail>> {

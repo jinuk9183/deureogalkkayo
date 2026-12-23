@@ -106,6 +106,7 @@ export interface GenRankQuestion {
 }
 
 export interface GenRankResponseSample {
+  categoryKey?: string;
   slug: string;
   question: string;
   model: string;

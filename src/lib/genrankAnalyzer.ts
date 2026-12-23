@@ -15,6 +15,36 @@ const PRIORITY_EXCERPT_RE = /트렁크|컴팩트|콤팩트|접이|폴딩|크기|
 const NUMERIC_SPEC_RE = /\d{1,4}(?:\.\d+)?\s*(?:cm|mm|kg|ℓ|L|리터)/i;
 const COMPACT_CLAIM_RE = /차에\s*쏙|트렁크에?\s*쏙|컴팩트|콤팩트|소형|경차에도|세단에도|작게\s*접/;
 
+// 단독으로 등장하면 일반 명사·외래어와 혼동될 수 있는 모델 토큰 (반드시 브랜드 토큰과 함께 매칭)
+const GENERIC_MODEL_TOKENS = new Set([
+  'solo', '솔로',
+  'clic', '클릭',
+  'air', '에어',
+  'mini', '미니',
+  'lite', '라이트',
+  'plus', '플러스',
+  'pro', '프로',
+  'one', '원',
+  'max', '맥스',
+  'slim', '슬림',
+  'fold', '폴드',
+  'pack', '팩',
+  'home', '홈',
+  'camp', '캠프',
+  'tent', '텐트',
+  'chair', '체어',
+  'table', '테이블',
+  'bag', '백',
+  'box', '박스',
+  'cabin', '캐빈',
+  'trunk', '트렁크',
+  'urban', '어반',
+  'bee', '비',
+  'day', '데이',
+  'hub', '허브',
+  'geo', '지오',
+]);
+
 function asObject(val: unknown): Record<string, unknown> | null {
   return val && typeof val === 'object' && !Array.isArray(val)
     ? (val as Record<string, unknown>)
@@ -72,9 +102,16 @@ export function buildQuestionUrl(slug: string, fallback = `${GENRANK_KO_KR}/c/pr
   return `${GENRANK_KO_KR}/q/${encodeURIComponent(clean)}`;
 }
 
-export function extractResponseSamples(payload: unknown): GenRankResponseSample[] {
+export function extractResponseSamples(
+  payload: unknown,
+  defaultCategoryKey?: string,
+): GenRankResponseSample[] {
   const samples: GenRankResponseSample[] = [];
   const root = asObject(payload);
+  const rootCategoryKey =
+    asString(root?.category_key || root?.categoryKey || root?.category) ||
+    defaultCategoryKey ||
+    undefined;
   const items: unknown[] = Array.isArray(payload)
     ? payload
     : Array.isArray(root?.results)
@@ -95,10 +132,15 @@ export function extractResponseSamples(payload: unknown): GenRankResponseSample[
     const weekStart = asString(obj.week_start || obj.weekStart) || undefined;
     const genrankUrl = buildQuestionUrl(slug);
     const outerModel = pickModelLabel(obj);
+    const outerCategoryKey =
+      asString(obj.category_key || obj.categoryKey || obj.category) ||
+      rootCategoryKey ||
+      undefined;
 
     const directText = asString(obj.response_text || obj.responseText || obj.answer || obj.content);
     if (directText) {
       samples.push({
+        categoryKey: outerCategoryKey,
         slug,
         question,
         model: outerModel || '모델 미상',
@@ -117,7 +159,12 @@ export function extractResponseSamples(payload: unknown): GenRankResponseSample[
         if (!text) continue;
         const nestedModel = pickModelLabel(rObj) || outerModel || '모델 미상';
         const nestedSlug = asString(rObj.slug || slug);
+        const nestedCategoryKey =
+          asString(rObj.category_key || rObj.categoryKey || rObj.category) ||
+          outerCategoryKey ||
+          undefined;
         samples.push({
+          categoryKey: nestedCategoryKey,
           slug: nestedSlug,
           question: asString(rObj.question || question),
           model: nestedModel,
@@ -141,11 +188,53 @@ function truncateCleanly(text: string, maxLen = 120): string {
   return `${cut.trim()}…`;
 }
 
-function matchesModelStrictly(sentence: string, spec: ProductDimensionEntry): boolean {
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function containsToken(lowerText: string, rawToken: string): boolean {
+  const token = rawToken.trim().toLowerCase();
+  if (!token) return false;
+  // ASCII-only tokens use word-boundary guards so "solo" != "solomon", "clic" != "click"
+  if (/^[a-z0-9\s\-+()./]+$/i.test(token)) {
+    const re = new RegExp(`(?<![a-z0-9])${escapeRegExp(token)}(?![a-z0-9])`, 'i');
+    return re.test(lowerText);
+  }
+  return lowerText.includes(token);
+}
+
+function isDistinctiveModelToken(rawToken: string): boolean {
+  const token = rawToken.trim().toLowerCase();
+  if (!token || GENERIC_MODEL_TOKENS.has(token)) return false;
+  const compact = token.replace(/[\s\-+()./]/g, '');
+  if (compact.length < 2) return false;
+  if (/^\d+$/.test(compact)) return false;
+  return true;
+}
+
+/**
+ * 인용문 매칭 조건:
+ * 1) excludePatterns가 있으면 제외
+ * 2) 브랜드 토큰 + 모델 토큰이 같은 문장에 함께 포함되거나 (예: 리안 + 솔로, 부가부 + 폭스5),
+ *    일반 단어가 아닌 2글자 이상 고유 모델 토큰이 포함될 때만 인정 (예: 폭스5, 드래곤플라이, 요요3)
+ */
+function matchesModelForQuote(sentence: string, spec: ProductDimensionEntry): boolean {
   const lower = sentence.toLowerCase();
   if (spec.excludePatterns?.some((ex) => lower.includes(ex.toLowerCase()))) return false;
-  const modelTokens = (spec.modelPatterns || []).map((t) => t.toLowerCase());
-  return modelTokens.some((tok) => lower.includes(tok));
+
+  const modelTokens = (spec.modelPatterns || []).map((t) => t.trim().toLowerCase()).filter(Boolean);
+  if (modelTokens.length === 0) return false;
+
+  const matchedModels = modelTokens.filter((tok) => containsToken(lower, tok));
+  if (matchedModels.length === 0) return false;
+
+  const brandTokens = (spec.brandTokens?.length ? spec.brandTokens : [spec.brand])
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  const hasBrand = brandTokens.some((tok) => containsToken(lower, tok));
+
+  if (hasBrand) return true;
+  return matchedModels.some((tok) => isDistinctiveModelToken(tok));
 }
 
 function splitCleanSentences(text: string): string[] {
@@ -159,19 +248,22 @@ function splitCleanSentences(text: string): string[] {
 function findSpecClaimMatches(
   text: string,
   specs: ProductDimensionEntry[],
+  sampleCategoryKey?: string,
 ): Array<{ spec: ProductDimensionEntry; excerpt: string }> {
+  if (!sampleCategoryKey) return [];
   const sentences = splitCleanSentences(text);
   if (sentences.length === 0) return [];
 
   const results: Array<{ spec: ProductDimensionEntry; excerpt: string }> = [];
 
-  // Strict match only: the SAME sentence must contain BOTH the exact model token AND a compact/trunk claim.
-  // Never fall back to brand-only matching (prevents attributing e.g. "싸이벡스 오르페오" to "싸이벡스 시로나").
   for (const spec of specs) {
     if (spec.matchable === false || !spec.modelPatterns?.length) continue;
+    // 반드시 해당 모델과 같은 카테고리(categoryKey)의 질문 응답 안에서만 검색
+    if (!spec.categoryKey || spec.categoryKey !== sampleCategoryKey) continue;
+
     const exactClaim = sentences.find(
       (s) =>
-        matchesModelStrictly(s, spec) &&
+        matchesModelForQuote(s, spec) &&
         (COMPACT_CLAIM_RE.test(s) || PRIORITY_EXCERPT_RE.test(s)),
     );
     if (exactClaim) {
@@ -408,7 +500,11 @@ export function analyzeGenRankResponses(
       if (!COMPACT_CLAIM_RE.test(sample.responseText) && !PRIORITY_EXCERPT_RE.test(sample.responseText)) {
         continue;
       }
-      const candidates = findSpecClaimMatches(sample.responseText, officialSpecs);
+      const candidates = findSpecClaimMatches(
+        sample.responseText,
+        officialSpecs,
+        sample.categoryKey,
+      );
       for (const { spec, excerpt } of candidates) {
         const fit = evaluateFit(spec.dimensions, referenceCar, { clearanceCm: 3, uprightOnly: false });
         const best = fit.best;

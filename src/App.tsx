@@ -282,6 +282,7 @@ export default function App() {
       const nextQuestions: Record<string, GenRankQuestion[]> = {};
       const matrixPayloads: unknown[] = [];
       const slugs: string[] = [];
+      const slugToCategory: Record<string, string> = {};
       let detectedWeek: string | null = runsRes.ok ? runsRes.data.latestWeekStart : null;
 
       for (const pair of catPairs) {
@@ -297,8 +298,11 @@ export default function App() {
         if (pair.questionsRes.ok) {
           nextQuestions[pair.key] = pair.questionsRes.data;
           for (const q of pair.questionsRes.data) {
-            if (q.slug && slugs.length < 50 && !slugs.includes(q.slug)) {
-              slugs.push(q.slug);
+            if (q.slug) {
+              slugToCategory[q.slug] = pair.key;
+              if (slugs.length < 50 && !slugs.includes(q.slug)) {
+                slugs.push(q.slug);
+              }
             }
           }
         } else {
@@ -324,7 +328,10 @@ export default function App() {
       if (slugs.length > 0) {
         const qRes = await fetchGenRankQuestionResults(slugs.slice(0, 50));
         if (qRes.ok) {
-          responseSamples = qRes.data;
+          responseSamples = qRes.data.map((s) => ({
+            ...s,
+            categoryKey: s.categoryKey || slugToCategory[s.slug],
+          }));
         }
       }
 

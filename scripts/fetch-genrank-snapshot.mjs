@@ -121,7 +121,7 @@ async function main() {
         const batch = slugs.slice(i, i + 50);
         const qRes = await fetchJson(`/questions/results?slugs=${encodeURIComponent(batch.join(','))}`, apiKey).catch(() => null);
         if (qRes) {
-          catSamples.push(...extractResponseSamples(qRes));
+          catSamples.push(...extractResponseSamples(qRes, cat.key));
         }
       }
 
