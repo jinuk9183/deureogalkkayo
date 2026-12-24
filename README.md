@@ -44,13 +44,13 @@ npm run lint
 
 ## 스크린샷 (`public/screenshots/`)
 
-| 모바일 (390px) | 데스크톱 상단 |
+| 데스크톱 메인 | 판정·입체·CAD 도면 |
 |---|---|
-| ![모바일 390px 화면](public/screenshots/mobile-390.png) | ![데스크톱 상단 판정 화면](public/screenshots/desktop-top.png) |
+| ![데스크톱 메인 화면](public/screenshots/pickle-1798073522512.png) | ![판정 및 3D·CAD 도면](public/screenshots/pickle-1798073524447.png) |
 
-| 데스크톱 실측·GenRank 발견 | 빈 결과 / 대기 상태 |
+| 실측·GenRank v2 분석 | 빈 결과 안내 화면 |
 |---|---|
-| ![데스크톱 데이터 발견 화면](public/screenshots/desktop-findings.png) | ![빈 결과 및 대기 상태](public/screenshots/empty-state.png) |
+| ![실측 및 GenRank v2 분석 화면](public/screenshots/pickle-1798073526447.png) | ![빈 결과 안내 화면](public/screenshots/pickle-1798073528163.png) |
 
 ---
 
