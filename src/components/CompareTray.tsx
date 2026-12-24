@@ -125,7 +125,11 @@ export function CompareTray({
                     </span>
                   ) : null}
                   <a
-                    href={liveRow?.genrankUrl || item.genrankUrl || GENRANK_PUBLIC_URL}
+                    href={
+                      liveRow?.genrankUrl ||
+                      item.genrankUrl ||
+                      `${GENRANK_PUBLIC_URL}/c/${encodeURIComponent(liveRow?.categoryKey || item.categoryKey || 'products-baby-strollers')}`
+                    }
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="GenRank 원문 보기"

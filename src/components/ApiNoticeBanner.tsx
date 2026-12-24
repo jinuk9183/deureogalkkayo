@@ -37,7 +37,7 @@ export function ApiNoticeBanner({
           {UI_MESSAGES.RETRY_LABEL}
         </button>
         <a
-          href={GENRANK_PUBLIC_URL}
+          href={`${GENRANK_PUBLIC_URL}/c/products-baby-strollers`}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 h-8 border border-[#D9D5CA] bg-[#FFFFFF] text-[#63615A] px-2.5 text-[11.5px] hover:text-[#1A1A18] hover:border-[#1A1A18] transition-colors whitespace-nowrap rounded-[2px]"

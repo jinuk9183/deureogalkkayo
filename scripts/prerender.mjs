@@ -14,6 +14,7 @@ import {
   getGenRankCategoryUrl,
   getNextMeasurementSundayKst,
 } from '../src/lib/realFindings.ts';
+import { resolveCategoryV2Insights } from '../src/lib/genrankInsightsV2.ts';
 
 const SITE_URL = 'https://deureogalkkayo.vercel.app';
 const OG_IMAGE = `${SITE_URL}/og-image.png`;
@@ -158,17 +159,23 @@ const swapExampleHtml = swapExample
     `${escapeHtml(verdictKo(swapExample.toVerdict))} <span style="white-space:nowrap">${escapeHtml(swapExample.toMarginCm !== null ? formatCm(swapExample.toMarginCm, true) : '-')}</span></p>`
   : '';
 
-function buildInsightsHtml(insights) {
+function buildInsightsHtml(insights, categories, fallbackWeekStart) {
   const parts = [];
+  const resolved = resolveCategoryV2Insights(
+    insights,
+    categories,
+    'products-baby-strollers',
+    fallbackWeekStart,
+  );
+  const { citations, history, graph } = resolved;
 
   // (A) /citations
-  if (insights?.citations && (insights.citations.totalCitations > 0 || insights.citations.domains?.length > 0)) {
-    const c = insights.citations;
-    const typeText = Array.isArray(c.types) && c.types.length > 0
-      ? c.types.slice(0, 6).map((t) => `${escapeHtml(t.label)} ${escapeHtml(t.pct)}%`).join(' · ')
+  if (citations && (citations.totalCitations > 0 || citations.domains?.length > 0)) {
+    const typeText = Array.isArray(citations.types) && citations.types.length > 0
+      ? citations.types.slice(0, 6).map((t) => `${escapeHtml(t.label)} ${escapeHtml(t.pct)}%`).join(' · ')
       : '';
-    const domainItems = Array.isArray(c.domains) && c.domains.length > 0
-      ? `<ul>${c.domains.slice(0, 5).map((d) => {
+    const domainItems = Array.isArray(citations.domains) && citations.domains.length > 0
+      ? `<ul>${citations.domains.slice(0, 5).map((d) => {
           const url = d.urls?.[0]?.url;
           const label = url
             ? `<a href="${escapeHtml(url)}">${escapeHtml(d.domain)}</a>`
@@ -178,38 +185,46 @@ function buildInsightsHtml(insights) {
       : '';
     parts.push(
       `<article><h3>A · 출처 인용 해부 (/citations)</h3>` +
-        `<p>블로그·커뮤니티 ${escapeHtml(c.blogCommunityPct)}% vs 공식·레퍼런스 ${escapeHtml(c.officialRefPct)}%` +
+        `<p>포털·블로그·커뮤니티 ${escapeHtml(citations.blogCommunityPct)}% vs 공식·레퍼런스 ${escapeHtml(citations.officialRefPct)}%` +
+        (citations.totalCitations > 0 ? ` · 집계 응답 ${escapeHtml(citations.totalCitations)}건` : '') +
         (typeText ? ` (${typeText})` : '') + `</p>` +
         domainItems +
-        `<p><a href="${escapeHtml(c.genrankUrl || `${GENRANK_URL}/sources`)}">genrank.com/ko-kr/sources</a></p>` +
+        `<p><a href="${escapeHtml(citations.genrankUrl || `${GENRANK_URL}/sources`)}">genrank.com/ko-kr/sources</a></p>` +
         `</article>`,
     );
   }
 
   // (B) /history
-  if (insights?.history && Array.isArray(insights.history.entities) && insights.history.entities.length > 0) {
-    const h = insights.history;
-    const risersText = Array.isArray(h.risers) && h.risers.length > 0
-      ? h.risers.slice(0, 3).map((e) => `${escapeHtml(e.name)} ▲${escapeHtml(e.weeklyDelta)}`).join(' · ')
+  if (history && Array.isArray(history.entities) && history.entities.length > 0) {
+    const fmtDelta = (e, positive) => {
+      if (typeof e.weeklyDelta === 'number' && e.weeklyDelta !== 0) {
+        return positive ? `▲${escapeHtml(e.weeklyDelta)}` : `▼${escapeHtml(Math.abs(e.weeklyDelta))}`;
+      }
+      if (typeof e.scoreDelta === 'number' && e.scoreDelta !== 0) {
+        return positive ? `▲+${escapeHtml(e.scoreDelta)}` : `▼${escapeHtml(e.scoreDelta)}`;
+      }
+      return '-';
+    };
+    const risersText = Array.isArray(history.risers) && history.risers.length > 0
+      ? history.risers.slice(0, 3).map((e) => `${escapeHtml(e.name)} ${fmtDelta(e, true)}`).join(' · ')
       : '변동 없음';
-    const fallersText = Array.isArray(h.fallers) && h.fallers.length > 0
-      ? h.fallers.slice(0, 3).map((e) => `${escapeHtml(e.name)} ▼${escapeHtml(Math.abs(e.weeklyDelta || 0))}`).join(' · ')
+    const fallersText = Array.isArray(history.fallers) && history.fallers.length > 0
+      ? history.fallers.slice(0, 3).map((e) => `${escapeHtml(e.name)} ${fmtDelta(e, false)}`).join(' · ')
       : '변동 없음';
     parts.push(
       `<article><h3>B · 주간 순위 변동 (/history)</h3>` +
-        `<p>최근 ${escapeHtml(h.weeks?.length || 0)}주 기준 — 지난주 급상승: ${risersText} / 급락: ${fallersText}</p>` +
-        `<p><a href="${escapeHtml(h.genrankUrl || `${GENRANK_URL}/c/products-baby-strollers`)}">순위 추이 출처 (GenRank.com)</a></p>` +
+        `<p>최근 ${escapeHtml(history.weeks?.length || 0)}주 기준 — 지난주 급상승: ${risersText} / 급락: ${fallersText}</p>` +
+        `<p><a href="${escapeHtml(history.genrankUrl || `${GENRANK_URL}/c/products-baby-strollers`)}">순위 추이 출처 (GenRank.com)</a></p>` +
         `</article>`,
     );
   }
 
   // (C) /graph
-  if (insights?.graph && Array.isArray(insights.graph.edges) && insights.graph.edges.length > 0) {
-    const g = insights.graph;
-    const edgeList = g.edges.slice(0, 4).map((e) => `<li>${escapeHtml(e.sourceName)} ↔ ${escapeHtml(e.targetName)} (${escapeHtml(e.answers)}건)</li>`).join('');
+  if (graph && Array.isArray(graph.edges) && graph.edges.length > 0) {
+    const edgeList = graph.edges.slice(0, 4).map((e) => `<li>${escapeHtml(e.sourceName)} ↔ ${escapeHtml(e.targetName)} (${escapeHtml(e.answers)}건)</li>`).join('');
     parts.push(
       `<article><h3>C · AI 동반 추천 통과 대안 (/graph)</h3><ul>${edgeList}</ul>` +
-        `<p><a href="${escapeHtml(g.genrankUrl || `${GENRANK_URL}/c/products-baby-strollers`)}">연관 그래프 출처 (GenRank.com)</a></p>` +
+        `<p><a href="${escapeHtml(graph.genrankUrl || `${GENRANK_URL}/c/products-baby-strollers`)}">연관 그래프 출처 (GenRank.com)</a></p>` +
         `</article>`,
     );
   }
@@ -259,7 +274,11 @@ function buildInsightsHtml(insights) {
   return parts.join('\n');
 }
 
-const insightSummaryHtml = buildInsightsHtml(snapshot.insights);
+const insightSummaryHtml = buildInsightsHtml(
+  snapshot.insights,
+  snapshot.categories,
+  snapshot.week_start,
+);
 
 const homeBody = `
 <main style="max-width:960px;margin:0 auto;padding:24px;font-family:sans-serif;color:#1A1A18;background:#F4F2EC;">
@@ -364,7 +383,7 @@ for (const spec of specs) {
   const itemTitle = `${spec.brand} ${spec.modelName}`;
   const catUrl = spec.categoryKey
     ? `${GENRANK_URL}/c/${encodeURIComponent(spec.categoryKey)}`
-    : GENRANK_URL;
+    : `${GENRANK_URL}/c/products-baby-strollers`;
 
   const bodyHtml = `
 <main style="max-width:960px;margin:0 auto;padding:24px;font-family:sans-serif;color:#1A1A18;background:#F4F2EC;">

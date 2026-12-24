@@ -31,6 +31,7 @@ import {
   mergeCitationsInsights,
   mergeGraphInsights,
   mergeHistoryInsights,
+  resolveCategoryV2Insights,
 } from './lib/genrankInsightsV2.ts';
 import {
   fetchGenRankCitations,
@@ -572,7 +573,7 @@ export default function App() {
         weekStart: weekStart || undefined,
         genrankUrl: spec.categoryKey
           ? `${GENRANK_PUBLIC_URL}/c/${encodeURIComponent(spec.categoryKey)}`
-          : GENRANK_PUBLIC_URL,
+          : `${GENRANK_PUBLIC_URL}/c/products-baby-strollers`,
         isGenRank: false,
         modelName: override?.modelName || spec.modelName,
         dimensions: dims,
@@ -664,9 +665,42 @@ export default function App() {
 
   const graphAlternatives = useMemo(() => {
     const activeCatKey = selectedRow?.categoryKey || 'products-baby-strollers';
-    const graph = insights.graph_by_category?.[activeCatKey] || insights.graph || null;
-    return findGraphPassingAlternatives(graph, selectedRow, allEvaluatedRows, 3);
-  }, [allEvaluatedRows, insights.graph, insights.graph_by_category, selectedRow]);
+    const resolved = resolveCategoryV2Insights(
+      insights,
+      INITIAL_SNAPSHOT.categories,
+      activeCatKey,
+      weekStart,
+    );
+    return findGraphPassingAlternatives(resolved.graph, selectedRow, allEvaluatedRows, 3);
+  }, [allEvaluatedRows, insights, selectedRow, weekStart]);
+
+  const maxModelSpread = useMemo(() => {
+    if (!insights.model_variance?.length) return 0;
+    return Math.max(...insights.model_variance.map((mv) => mv.spread || 0));
+  }, [insights.model_variance]);
+
+  const totalGraphEdges = useMemo(() => {
+    const byCat = insights.graph_by_category;
+    if (byCat && Object.keys(byCat).length > 0) {
+      return Object.values(byCat).reduce((acc, g) => acc + (g?.edges?.length || 0), 0);
+    }
+    const resolvedStroller = resolveCategoryV2Insights(
+      insights,
+      INITIAL_SNAPSHOT.categories,
+      'products-baby-strollers',
+      weekStart,
+    );
+    const resolvedCamping = resolveCategoryV2Insights(
+      insights,
+      INITIAL_SNAPSHOT.categories,
+      'products-sports-camping',
+      weekStart,
+    );
+    return (
+      (resolvedStroller.graph?.edges?.length || 0) +
+      (resolvedCamping.graph?.edges?.length || 0)
+    );
+  }, [insights, weekStart]);
 
   const handleSelectPreset = (presetId: string) => {
     setSettings((prev) => ({
@@ -806,7 +840,7 @@ export default function App() {
               다음 측정 주 {nextSchedule.dateStr} (D-{nextSchedule.daysLeft})
             </span>
             <a
-              href={GENRANK_PUBLIC_URL}
+              href={`${GENRANK_PUBLIC_URL}/c/products-baby-strollers`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-[#1A1A18] whitespace-nowrap"
@@ -824,10 +858,37 @@ export default function App() {
                 {' > '}
                 아반떼 CN7 <strong>{avanteRate.passPct.toFixed(1)}%</strong> ({avanteRate.passed}/{avanteRate.total})
               </span>
-              <span aria-hidden="true" className="text-[#D9D5CA] hidden sm:inline">|</span>
-              <span className="font-mono tabular-nums whitespace-nowrap text-[#A62E22]">
-                기내반입 55×40×20 초과 {cabinCheck.portableExceedCount}/{cabinCheck.portableCount}종
-              </span>
+              {insights.sample_count > 0 && insights.no_numeric_spec ? (
+                <>
+                  <span aria-hidden="true" className="text-[#D9D5CA] hidden sm:inline">|</span>
+                  <span className="font-mono tabular-nums whitespace-nowrap text-[#A35B0E]">
+                    AI 답변 {insights.sample_count}건 중 <strong>{insights.no_numeric_spec.pct.toFixed(1)}%</strong> 수치 누락
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span aria-hidden="true" className="text-[#D9D5CA] hidden sm:inline">|</span>
+                  <span className="font-mono tabular-nums whitespace-nowrap text-[#A62E22]">
+                    기내반입 55×40×20 초과 {cabinCheck.portableExceedCount}/{cabinCheck.portableCount}종
+                  </span>
+                </>
+              )}
+              {maxModelSpread > 0 && (
+                <>
+                  <span aria-hidden="true" className="text-[#D9D5CA] hidden sm:inline">|</span>
+                  <span className="font-mono tabular-nums whitespace-nowrap text-[#1A1A18]">
+                    AI 모델 편차 최대 <strong>{maxModelSpread.toFixed(1)}%p</strong>
+                  </span>
+                </>
+              )}
+              {totalGraphEdges > 0 && (
+                <>
+                  <span aria-hidden="true" className="text-[#D9D5CA] hidden sm:inline">|</span>
+                  <span className="font-mono tabular-nums whitespace-nowrap text-[#1B5E3C]">
+                    동반 추천 <strong>{totalGraphEdges}건</strong>
+                  </span>
+                </>
+              )}
               <a
                 href="#real-findings"
                 className="text-[11px] font-semibold text-[#1B5E3C] underline underline-offset-2 whitespace-nowrap"
@@ -1133,6 +1194,7 @@ export default function App() {
         {/* GenRank API v2 Insights Section: (A) /citations, (B) /history, (C) /graph + Raw-Text Facts */}
         <GenRankInsightsPanel
           insights={insights}
+          categories={INITIAL_SNAPSHOT.categories}
           weekStart={weekStart}
           isLive={isLiveLoaded}
           isFallback={isFallbackSnapshot}

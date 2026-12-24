@@ -4,13 +4,15 @@ import { GENRANK_PUBLIC_URL } from '../lib/genrankClient.ts';
 import {
   findHistoryPassingRisers,
   hasAnyV2InsightData,
+  resolveCategoryV2Insights,
   type GraphPassingAlternative,
 } from '../lib/genrankInsightsV2.ts';
 import { UI_MESSAGES } from '../lib/messages.ts';
-import type { EvaluatedRow, GenRankInsights } from '../types/fit.ts';
+import type { EvaluatedRow, GenRankInsights, GenRankSnapshotCategory } from '../types/fit.ts';
 
 interface GenRankInsightsPanelProps {
   insights: GenRankInsights;
+  categories?: Record<string, GenRankSnapshotCategory>;
   weekStart: string | null;
   isLive: boolean;
   isFallback: boolean;
@@ -22,8 +24,23 @@ interface GenRankInsightsPanelProps {
   onSelectAlternative: (rowKey: string) => void;
 }
 
+function formatHistoryDelta(
+  weeklyDelta: number | null,
+  scoreDelta?: number | null,
+  positive = true,
+): string {
+  if (typeof weeklyDelta === 'number' && weeklyDelta !== 0) {
+    return positive ? `▲${weeklyDelta}` : `▼${Math.abs(weeklyDelta)}`;
+  }
+  if (typeof scoreDelta === 'number' && scoreDelta !== 0) {
+    return positive ? `▲+${scoreDelta.toFixed(1)}` : `▼${scoreDelta.toFixed(1)}`;
+  }
+  return '-';
+}
+
 export function GenRankInsightsPanel({
   insights,
+  categories,
   weekStart,
   isLive,
   isFallback,
@@ -34,20 +51,26 @@ export function GenRankInsightsPanel({
   graphAlternatives,
   onSelectAlternative,
 }: GenRankInsightsPanelProps) {
-  const hasV2Data = hasAnyV2InsightData(insights);
+  const activeCategoryKey = selectedRow?.categoryKey || 'products-baby-strollers';
+  const resolved = resolveCategoryV2Insights(
+    insights,
+    categories,
+    activeCategoryKey,
+    weekStart,
+  );
+  const { citations, history, graph } = resolved;
+
+  const hasResolvedV2 = Boolean(
+    (citations && (citations.totalCitations > 0 || citations.domains.length > 0)) ||
+      (history && history.entities.length > 0) ||
+      (graph && graph.edges.length > 0),
+  );
+  const hasV2Data = hasResolvedV2 || hasAnyV2InsightData(insights);
   const hasLegacyRawData =
     insights.sample_count > 0 ||
     insights.contradictions.length > 0 ||
     insights.model_variance.length > 0;
   const hasRealData = hasV2Data || hasLegacyRawData;
-
-  const activeCategoryKey = selectedRow?.categoryKey || 'products-baby-strollers';
-  const citations =
-    insights.citations_by_category?.[activeCategoryKey] || insights.citations || null;
-  const history =
-    insights.history_by_category?.[activeCategoryKey] || insights.history || null;
-  const graph =
-    insights.graph_by_category?.[activeCategoryKey] || insights.graph || null;
 
   const passingRisers = findHistoryPassingRisers(history, allRows, 3);
 
@@ -56,7 +79,10 @@ export function GenRankInsightsPanel({
     : '측정 주 확인 대기 (출처: GenRank.com)';
 
   const otherPct = citations
-    ? Math.max(0, Math.round((100 - citations.blogCommunityPct - citations.officialRefPct) * 10) / 10)
+    ? Math.max(
+        0,
+        Math.round((100 - citations.blogCommunityPct - citations.officialRefPct) * 10) / 10,
+      )
     : 0;
 
   return (
@@ -128,14 +154,14 @@ export function GenRankInsightsPanel({
                   )}
                 </div>
 
-                {citations ? (
+                {citations && (citations.totalCitations > 0 || citations.domains.length > 0) ? (
                   <div className="space-y-2.5">
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
-                        <span className="text-[#A35B0E] font-semibold">
-                          블로그·커뮤니티 {citations.blogCommunityPct.toFixed(1)}%
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 text-[11px] font-mono tabular-nums">
+                        <span className="text-[#A35B0E] font-semibold whitespace-nowrap">
+                          포털·블로그·커뮤니티 {citations.blogCommunityPct.toFixed(1)}%
                         </span>
-                        <span className="text-[#1B5E3C] font-semibold">
+                        <span className="text-[#1B5E3C] font-semibold whitespace-nowrap">
                           공식·레퍼런스 {citations.officialRefPct.toFixed(1)}%
                         </span>
                       </div>
@@ -143,7 +169,7 @@ export function GenRankInsightsPanel({
                         <div
                           className="h-full bg-[#A35B0E]"
                           style={{ width: `${Math.min(100, citations.blogCommunityPct)}%` }}
-                          title={`블로그·커뮤니티·소셜 ${citations.blogCommunityPct.toFixed(1)}%`}
+                          title={`포털·블로그·유튜브·커뮤니티·소셜 ${citations.blogCommunityPct.toFixed(1)}%`}
                         />
                         <div
                           className="h-full bg-[#1B5E3C]"
@@ -153,7 +179,7 @@ export function GenRankInsightsPanel({
                         <div
                           className="h-full bg-[#D9D5CA]"
                           style={{ width: `${otherPct}%` }}
-                          title={`기타 ${otherPct.toFixed(1)}%`}
+                          title={`기타/쇼핑·미디어 ${otherPct.toFixed(1)}%`}
                         />
                       </div>
                       {citations.types.length > 0 && (
@@ -165,6 +191,11 @@ export function GenRankInsightsPanel({
                           ))}
                         </div>
                       )}
+                      {citations.totalCitations > 0 && (
+                        <div className="text-[10px] font-mono tabular-nums text-[#8A8579]">
+                          집계 응답 {citations.totalCitations.toLocaleString('ko-KR')}건 기준
+                        </div>
+                      )}
                     </div>
 
                     {citations.domains.length > 0 && (
@@ -172,31 +203,38 @@ export function GenRankInsightsPanel({
                         <div className="text-[10.5px] font-semibold text-[#1A1A18]">
                           Top 5 인용 도메인 ({citations.categoryName})
                         </div>
-                        <ul className="space-y-1">
+                        <ul className="space-y-1.5">
                           {citations.domains.slice(0, 5).map((d) => {
                             const firstUrl = d.urls[0]?.url;
+                            const maxDomainCount = citations.domains[0]?.count || 1;
+                            const barPct = Math.max(4, Math.round((d.count / maxDomainCount) * 100));
                             return (
-                              <li
-                                key={d.domain}
-                                className="flex items-center justify-between gap-2 text-[11px] min-w-0"
-                              >
-                                <div className="min-w-0 truncate">
-                                  {firstUrl ? (
-                                    <a
-                                      href={firstUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="text-[#1A1A18] hover:underline underline-offset-2 font-mono truncate inline-block max-w-full align-bottom"
-                                    >
-                                      {d.domain}
-                                    </a>
-                                  ) : (
-                                    <span className="text-[#1A1A18] font-mono">{d.domain}</span>
-                                  )}
+                              <li key={d.domain} className="space-y-0.5 min-w-0">
+                                <div className="flex items-center justify-between gap-2 text-[11px] min-w-0">
+                                  <div className="min-w-0 truncate">
+                                    {firstUrl ? (
+                                      <a
+                                        href={firstUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[#1A1A18] hover:underline underline-offset-2 font-mono truncate inline-block max-w-full align-bottom"
+                                      >
+                                        {d.domain}
+                                      </a>
+                                    ) : (
+                                      <span className="text-[#1A1A18] font-mono">{d.domain}</span>
+                                    )}
+                                  </div>
+                                  <span className="font-mono tabular-nums text-[#63615A] shrink-0 whitespace-nowrap">
+                                    {d.count}회{d.pct !== undefined ? ` (${d.pct.toFixed(1)}%)` : ''}
+                                  </span>
                                 </div>
-                                <span className="font-mono tabular-nums text-[#63615A] shrink-0 whitespace-nowrap">
-                                  {d.count}회{d.pct !== undefined ? ` (${d.pct.toFixed(1)}%)` : ''}
-                                </span>
+                                <div className="w-full h-1.5 bg-[#EAE7DF]">
+                                  <div
+                                    className="h-full bg-[#1A1A18]"
+                                    style={{ width: `${barPct}%` }}
+                                  />
+                                </div>
                               </li>
                             );
                           })}
@@ -268,9 +306,16 @@ export function GenRankInsightsPanel({
                         {history.risers.length > 0 ? (
                           history.risers.slice(0, 3).map((e) => (
                             <div key={`up-${e.id}`} className="flex items-center justify-between gap-1 min-w-0">
-                              <span className="truncate text-[#1A1A18]">{e.name}</span>
-                              <span className="font-mono tabular-nums text-[#1B5E3C] shrink-0">
-                                ▲{e.weeklyDelta}
+                              <a
+                                href={e.genrankUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="truncate text-[#1A1A18] hover:underline underline-offset-2"
+                              >
+                                {e.name}
+                              </a>
+                              <span className="font-mono tabular-nums text-[#1B5E3C] shrink-0 whitespace-nowrap">
+                                {formatHistoryDelta(e.weeklyDelta, e.scoreDelta, true)}
                               </span>
                             </div>
                           ))
@@ -286,9 +331,16 @@ export function GenRankInsightsPanel({
                         {history.fallers.length > 0 ? (
                           history.fallers.slice(0, 3).map((e) => (
                             <div key={`dn-${e.id}`} className="flex items-center justify-between gap-1 min-w-0">
-                              <span className="truncate text-[#1A1A18]">{e.name}</span>
-                              <span className="font-mono tabular-nums text-[#A62E22] shrink-0">
-                                ▼{Math.abs(e.weeklyDelta || 0)}
+                              <a
+                                href={e.genrankUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="truncate text-[#1A1A18] hover:underline underline-offset-2"
+                              >
+                                {e.name}
+                              </a>
+                              <span className="font-mono tabular-nums text-[#A62E22] shrink-0 whitespace-nowrap">
+                                {formatHistoryDelta(e.weeklyDelta, e.scoreDelta, false)}
                               </span>
                             </div>
                           ))

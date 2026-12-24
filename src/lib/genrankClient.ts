@@ -394,7 +394,7 @@ export async function fetchGenRankEntity(entityId: string): Promise<FetchResult<
         entityObj.url || entityObj.page_url || entityObj.genrank_url,
         slug
           ? `${GENRANK_PUBLIC_URL}/e/${encodeURIComponent(slug)}`
-          : GENRANK_PUBLIC_URL,
+          : `${GENRANK_PUBLIC_URL}/c/products-baby-strollers`,
       ),
     },
   };

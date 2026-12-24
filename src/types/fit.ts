@@ -210,6 +210,9 @@ export interface GenRankHistoryEntity {
   prevRank: number | null;
   weeklyDelta: number | null; // positive = climbed up (e.g. #8 -> #3 => +5)
   trend12wDelta: number | null; // positive = climbed up over available weeks
+  latestScore?: number | null;
+  prevScore?: number | null;
+  scoreDelta?: number | null;
   points: GenRankHistoryPoint[];
   genrankUrl: string;
 }

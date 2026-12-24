@@ -485,7 +485,10 @@ export function Step3ResultPanel({
               </a>
             )}
             <a
-              href={row.genrankUrl || GENRANK_PUBLIC_URL}
+              href={
+                row.genrankUrl ||
+                `${GENRANK_PUBLIC_URL}/c/${encodeURIComponent(row.categoryKey || 'products-baby-strollers')}`
+              }
               target="_blank"
               rel="noopener noreferrer"
               className="underline underline-offset-2 hover:text-[#1A1A18] whitespace-nowrap"
@@ -534,7 +537,10 @@ export function Step3ResultPanel({
               통과하는 대체 모델로 바꾸기
             </button>
             <a
-              href={preferredAltRow.genrankUrl || GENRANK_PUBLIC_URL}
+              href={
+                preferredAltRow.genrankUrl ||
+                `${GENRANK_PUBLIC_URL}/c/${encodeURIComponent(preferredAltRow.categoryKey || 'products-baby-strollers')}`
+              }
               target="_blank"
               rel="noopener noreferrer"
               className="text-[11px] text-[#63615A] hover:text-[#1A1A18] underline underline-offset-2 whitespace-nowrap"
@@ -806,7 +812,11 @@ export function Step3ResultPanel({
               )}
             </span>
             <a
-              href={entityDetail?.genrankUrl || row.genrankUrl || GENRANK_PUBLIC_URL}
+              href={
+                entityDetail?.genrankUrl ||
+                row.genrankUrl ||
+                `${GENRANK_PUBLIC_URL}/c/${encodeURIComponent(row.categoryKey || 'products-baby-strollers')}`
+              }
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-[#63615A] hover:text-[#1A1A18] underline underline-offset-2 whitespace-nowrap"
